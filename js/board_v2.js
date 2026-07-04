@@ -752,6 +752,11 @@ PostIt.Board = (function () {
         } else {
             emptyHint.classList.add('hidden');
         }
+
+        // 同步更新「清除好物」按鈕可見性
+        if (typeof PostIt.DealNotifier !== 'undefined' && PostIt.DealNotifier.updateClearButtonVisibility) {
+            PostIt.DealNotifier.updateClearButtonVisibility();
+        }
     }
 
     // ======== 建立貼紙 DOM ========

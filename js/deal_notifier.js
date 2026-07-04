@@ -59,6 +59,31 @@ PostIt.DealNotifier = (function () {
         if (!btn) return;
         const show = canActivateRadar() && getApiToken();
         btn.style.display = show ? '' : 'none';
+
+        // 清除好物按鈕：有好物卡片時才顯示
+        updateClearButtonVisibility();
+    }
+
+    /**
+     * 更新「清除好物」按鈕的可見性 — 只在場上有 super_deal 卡片時才顯示
+     */
+    function updateClearButtonVisibility() {
+        const clearBtn = document.getElementById('btn-deal-clear-float');
+        if (!clearBtn) return;
+
+        const radarBtn = document.getElementById('btn-deal-radar-float');
+        const radarVisible = radarBtn && radarBtn.style.display !== 'none';
+        if (!radarVisible) {
+            clearBtn.style.display = 'none';
+            return;
+        }
+
+        let hasSuperDeals = false;
+        if (window.PostIt && window.PostIt.Note && typeof window.PostIt.Note.getCache === 'function') {
+            const allNotes = Object.values(window.PostIt.Note.getCache());
+            hasSuperDeals = allNotes.some(n => n.type === 'super_deal');
+        }
+        clearBtn.style.display = hasSuperDeals ? '' : 'none';
     }
 
     /**
@@ -447,24 +472,169 @@ PostIt.DealNotifier = (function () {
                 // 沒移動，當作點擊
                 triggerRadarManual();
             }
+            // 每次互動完都更新清除按鈕可見性
+            setTimeout(updateClearButtonVisibility, 1000);
         });
     }
+
+    // === 清除好物按鈕 — 上下拖曳 START ===
+    function initDraggableClearButton() {
+        const btn = document.getElementById('btn-deal-clear-float');
+        if (!btn) return;
+
+        // 嘗試從 localStorage 讀取上次的 Y 座標
+        const savedTop = localStorage.getItem('postit_clear_btn_top');
+        if (savedTop) {
+            btn.style.bottom = 'auto';
+            let parsedTop = parseFloat(savedTop);
+            if (!isNaN(parsedTop)) {
+                parsedTop = Math.max(65, parsedTop);
+                const maxY = window.innerHeight - 50;
+                parsedTop = Math.min(parsedTop, maxY);
+                btn.style.top = parsedTop + 'px';
+            } else {
+                btn.style.top = savedTop;
+            }
+        }
+
+        let isDragging = false;
+        let startY = 0;
+        let startTop = 0;
+        let hasMoved = false;
+
+        btn.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0 && e.pointerType === 'mouse') return;
+
+            isDragging = true;
+            hasMoved = false;
+            startY = e.clientY;
+
+            const rect = btn.getBoundingClientRect();
+            btn.style.bottom = 'auto';
+            btn.style.top = rect.top + 'px';
+            startTop = rect.top;
+
+            btn.setPointerCapture(e.pointerId);
+            btn.style.transition = 'none';
+            btn.style.cursor = 'grabbing';
+        });
+
+        btn.addEventListener('pointermove', (e) => {
+            if (!isDragging) return;
+            const deltaY = e.clientY - startY;
+            if (Math.abs(deltaY) > 5) {
+                hasMoved = true;
+            }
+
+            let newTop = startTop + deltaY;
+            const minY = 65;
+            const maxY = window.innerHeight - btn.offsetHeight;
+            newTop = Math.max(minY, Math.min(newTop, maxY));
+
+            btn.style.top = newTop + 'px';
+        });
+
+        btn.addEventListener('pointerup', (e) => {
+            if (!isDragging) return;
+            isDragging = false;
+            btn.releasePointerCapture(e.pointerId);
+            btn.style.transition = 'transform 0.2s, box-shadow 0.2s';
+            btn.style.cursor = 'grab';
+
+            if (hasMoved) {
+                localStorage.setItem('postit_clear_btn_top', btn.style.top);
+            } else {
+                // 沒移動，當作點擊 → 執行刪除
+                clearAllSuperDeals();
+            }
+        });
+    }
+    // === 清除好物按鈕 — 上下拖曳 END ===
+
+    // === 一鍵清除所有超級好物卡牌 START ===
+    async function clearAllSuperDeals() {
+        if (!window.PostIt || !window.PostIt.Note || typeof window.PostIt.Note.getCache !== 'function') {
+            console.warn('[DealNotifier] 無法取得 Note 快取');
+            return;
+        }
+
+        const allNotes = Object.values(window.PostIt.Note.getCache());
+        const superDeals = allNotes.filter(n => n.type === 'super_deal');
+
+        if (superDeals.length === 0) {
+            if (window.PostIt.Board) {
+                window.PostIt.Board.showToast('白板上沒有超級好物卡片', 'error');
+            }
+            return;
+        }
+
+        console.log(`[DealNotifier] 🗑️ 準備刪除 ${superDeals.length} 張超級好物卡片`);
+
+        // 收集所有 super_deal 的群組 ID（用 Set 去重）
+        const groupIds = new Set();
+        const ungroupedIds = [];
+
+        superDeals.forEach(n => {
+            if (n.groupId) {
+                groupIds.add(n.groupId);
+            } else {
+                ungroupedIds.push(n.id);
+            }
+        });
+
+        // 1. 先刪除群組（會一次刪除整個群組的所有成員）
+        for (const gid of groupIds) {
+            try {
+                await window.PostIt.Note.removeGroup(gid);
+                console.log(`[DealNotifier] 🗑️ 群組 ${gid} 已刪除`);
+            } catch (e) {
+                console.error(`[DealNotifier] 刪除群組 ${gid} 失敗:`, e);
+            }
+        }
+
+        // 2. 再刪除散落的單張卡片
+        const yNotesMap = typeof PostIt.YjsSync !== 'undefined' ? PostIt.YjsSync.getNotesMap() : null;
+        for (const nid of ungroupedIds) {
+            try {
+                if (yNotesMap) {
+                    yNotesMap.delete(nid);
+                    console.log(`[DealNotifier] 🗑️ 單張卡片 ${nid} 已刪除`);
+                }
+            } catch (e) {
+                console.error(`[DealNotifier] 刪除卡片 ${nid} 失敗:`, e);
+            }
+        }
+
+        // 3. 重設 offset 計數器
+        manualOffsetCount = 0;
+
+        if (window.PostIt.Board) {
+            window.PostIt.Board.showToast(`已清除 ${superDeals.length} 張超級好物卡片 ✨`);
+        }
+
+        // 4. 隱藏清除按鈕
+        setTimeout(updateClearButtonVisibility, 300);
+    }
+    // === 一鍵清除所有超級好物卡牌 END ===
 
     return {
         init: function() {
             initDraggableButton();
+            initDraggableClearButton();
             updateButtonVisibility();
         },
         start,
         stop,
         triggerRadarManual,
+        clearAllSuperDeals,
         refreshVisibility: function() {
             updateButtonVisibility();
             // 如果當前狀態不允許，即刻停止輪詢
             if (!canActivateRadar()) {
                 stop();
             }
-        }
+        },
+        updateClearButtonVisibility
     };
 })();
 
