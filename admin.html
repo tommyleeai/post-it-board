@@ -1,11 +1,11 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-TW">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Post It â€” ç®¡ç†å¾Œå°</title>
+    <title>Post It — 管理後台</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
-    <meta name="description" content="Post It ç™½æ¿ç®¡ç†å¾Œå° â€” ä½¿ç”¨è€…ç®¡ç†ã€è³‡æ–™çµ±è¨ˆã€æ´»å‹•ç›£æŽ§">
+    <meta name="description" content="Post It 白板管理後台 — 使用者管理、資料統計、活動監控">
     <meta name="robots" content="noindex, nofollow">
 
     <!-- Google Fonts -->
@@ -17,87 +17,87 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
     <!-- Admin Styles -->
-    <link rel="stylesheet" href="css/admin.css?v=2.7.33">
+    <link rel="stylesheet" href="css/admin.css?v=2.7.32">
 </head>
 <body>
 
-    <!-- ===== æœªæŽˆæ¬Šç•«é¢ ===== -->
+    <!-- ===== 未授權畫面 ===== -->
     <div id="auth-screen" class="auth-screen">
         <div class="auth-card">
             <i class="fa-solid fa-shield-halved"></i>
-            <h1>ç®¡ç†å¾Œå°</h1>
-            <p>åƒ…é™ç®¡ç†å“¡å­˜å–</p>
+            <h1>管理後台</h1>
+            <p>僅限管理員存取</p>
             <button id="btn-admin-login" class="btn-admin-login">
                 <i class="fa-brands fa-google"></i>
-                <span>ä»¥ç®¡ç†å“¡èº«ä»½ç™»å…¥</span>
+                <span>以管理員身份登入</span>
             </button>
             <p id="auth-error" class="auth-error hidden"></p>
-            <a href="index.html" class="back-link">â† å›žåˆ°ç™½æ¿</a>
+            <a href="index.html" class="back-link">← 回到白板</a>
         </div>
     </div>
 
-    <!-- ===== ç®¡ç†å¾Œå°ä¸»é«” ===== -->
+    <!-- ===== 管理後台主體 ===== -->
     <div id="admin-app" class="admin-app hidden">
 
-        <!-- é ‚éƒ¨å°Žèˆª -->
+        <!-- 頂部導航 -->
         <header class="admin-header">
             <div class="header-left">
                 <i class="fa-solid fa-shield-halved"></i>
                 <h1>Post It <span>Admin</span></h1>
             </div>
             <div class="header-right">
-                <a href="index.html" class="btn-header" title="å›žåˆ°ç™½æ¿">
-                    <i class="fa-solid fa-arrow-left"></i> ç™½æ¿
+                <a href="index.html" class="btn-header" title="回到白板">
+                    <i class="fa-solid fa-arrow-left"></i> 白板
                 </a>
-                <button id="btn-refresh" class="btn-header" title="é‡æ–°æ•´ç†">
+                <button id="btn-refresh" class="btn-header" title="重新整理">
                     <i class="fa-solid fa-arrows-rotate"></i>
                 </button>
-                <button id="btn-admin-logout" class="btn-header" title="ç™»å‡º">
+                <button id="btn-admin-logout" class="btn-header" title="登出">
                     <i class="fa-solid fa-right-from-bracket"></i>
                 </button>
             </div>
         </header>
 
-        <!-- çµ±è¨ˆå¡ç‰‡ -->
+        <!-- 統計卡片 -->
         <section class="stats-grid">
             <div class="stat-card">
                 <div class="stat-icon users"><i class="fa-solid fa-users"></i></div>
                 <div class="stat-info">
-                    <span class="stat-value" id="stat-users">â€”</span>
-                    <span class="stat-label">è¨»å†Šä½¿ç”¨è€…</span>
+                    <span class="stat-value" id="stat-users">—</span>
+                    <span class="stat-label">註冊使用者</span>
                 </div>
             </div>
             <div class="stat-card">
                 <div class="stat-icon notes"><i class="fa-solid fa-note-sticky"></i></div>
                 <div class="stat-info">
-                    <span class="stat-value" id="stat-notes">â€”</span>
-                    <span class="stat-label">ç¸½è²¼ç´™æ•¸</span>
+                    <span class="stat-value" id="stat-notes">—</span>
+                    <span class="stat-label">總貼紙數</span>
                 </div>
             </div>
             <div class="stat-card">
                 <div class="stat-icon images"><i class="fa-solid fa-image"></i></div>
                 <div class="stat-info">
-                    <span class="stat-value" id="stat-images">â€”</span>
-                    <span class="stat-label">åœ–ç‰‡è²¼ç´™</span>
+                    <span class="stat-value" id="stat-images">—</span>
+                    <span class="stat-label">圖片貼紙</span>
                 </div>
             </div>
             <div class="stat-card">
                 <div class="stat-icon storage"><i class="fa-solid fa-hard-drive"></i></div>
                 <div class="stat-info">
-                    <span class="stat-value" id="stat-storage">â€”</span>
-                    <span class="stat-label">Firestore æ–‡ä»¶æ•¸</span>
+                    <span class="stat-value" id="stat-storage">—</span>
+                    <span class="stat-label">Firestore 文件數</span>
                 </div>
             </div>
         </section>
 
-        <!-- ä½¿ç”¨è€…è¡¨æ ¼ -->
+        <!-- 使用者表格 -->
         <section class="panel">
             <div class="panel-header">
-                <h2><i class="fa-solid fa-users"></i> ä½¿ç”¨è€…åˆ—è¡¨</h2>
+                <h2><i class="fa-solid fa-users"></i> 使用者列表</h2>
                 <div class="panel-actions">
-                    <input type="text" id="search-user" class="search-input" placeholder="æœå°‹ä½¿ç”¨è€…...">
-                    <button id="btn-export-csv" class="btn-action" title="åŒ¯å‡º CSV">
-                        <i class="fa-solid fa-file-csv"></i> åŒ¯å‡º
+                    <input type="text" id="search-user" class="search-input" placeholder="搜尋使用者...">
+                    <button id="btn-export-csv" class="btn-action" title="匯出 CSV">
+                        <i class="fa-solid fa-file-csv"></i> 匯出
                     </button>
                 </div>
             </div>
@@ -105,34 +105,34 @@
                 <table id="users-table">
                     <thead>
                         <tr>
-                            <th>é ­åƒ</th>
-                            <th class="sortable" data-sort="name">åç¨± <i class="fa-solid fa-sort"></i></th>
+                            <th>頭像</th>
+                            <th class="sortable" data-sort="name">名稱 <i class="fa-solid fa-sort"></i></th>
                             <th class="sortable" data-sort="email">Email <i class="fa-solid fa-sort"></i></th>
-                            <th class="sortable" data-sort="notes">è²¼ç´™æ•¸ <i class="fa-solid fa-sort"></i></th>
-                            <th class="sortable" data-sort="images">åœ–ç‰‡ <i class="fa-solid fa-sort"></i></th>
-                            <th>ç™½æ¿</th>
-                            <th class="sortable" data-sort="lastActive">æœ€è¿‘æ´»å‹• <i class="fa-solid fa-sort"></i></th>
-                            <th>æ“ä½œ</th>
+                            <th class="sortable" data-sort="notes">貼紙數 <i class="fa-solid fa-sort"></i></th>
+                            <th class="sortable" data-sort="images">圖片 <i class="fa-solid fa-sort"></i></th>
+                            <th>白板</th>
+                            <th class="sortable" data-sort="lastActive">最近活動 <i class="fa-solid fa-sort"></i></th>
+                            <th>操作</th>
                         </tr>
                     </thead>
                     <tbody id="users-tbody">
-                        <tr><td colspan="8" class="loading-cell"><i class="fa-solid fa-spinner fa-spin"></i> è¼‰å…¥ä¸­...</td></tr>
+                        <tr><td colspan="8" class="loading-cell"><i class="fa-solid fa-spinner fa-spin"></i> 載入中...</td></tr>
                     </tbody>
                 </table>
             </div>
         </section>
 
-        <!-- æœ€è¿‘æ´»å‹• -->
+        <!-- 最近活動 -->
         <section class="panel">
             <div class="panel-header">
-                <h2><i class="fa-solid fa-clock-rotate-left"></i> æœ€è¿‘æ´»å‹•</h2>
+                <h2><i class="fa-solid fa-clock-rotate-left"></i> 最近活動</h2>
             </div>
             <div id="activity-feed" class="activity-feed">
-                <div class="loading-cell"><i class="fa-solid fa-spinner fa-spin"></i> è¼‰å…¥ä¸­...</div>
+                <div class="loading-cell"><i class="fa-solid fa-spinner fa-spin"></i> 載入中...</div>
             </div>
         </section>
 
-        <!-- ===== ä½¿ç”¨è€…è©³æƒ… Modal ===== -->
+        <!-- ===== 使用者詳情 Modal ===== -->
         <div id="user-modal" class="modal hidden">
             <div class="modal-backdrop"></div>
             <div class="modal-content">
@@ -152,17 +152,17 @@
                         <span id="modal-image-count"></span>
                         <span id="modal-url-count"></span>
                     </div>
-                    <!-- === å¥½ç‰©é›·é”æŽˆæ¬ŠæŽ§åˆ¶ START === -->
+                    <!-- === 好物雷達授權控制 START === -->
                     <div id="modal-radar-auth-group" style="margin: 12px 0; padding: 12px 16px; background: rgba(255,71,87,0.06); border: 1px solid rgba(255,71,87,0.15); border-radius: 10px; display: flex; align-items: center; justify-content: space-between;">
-                        <span style="font-weight: 500; font-size: 14px; color: var(--admin-text);"><i class="fa-solid fa-satellite-dish" style="color: #ff4757; margin-right: 6px;"></i> è¶…ç´šå¥½ç‰©é›·é”æŽˆæ¬Š</span>
+                        <span style="font-weight: 500; font-size: 14px; color: var(--admin-text);"><i class="fa-solid fa-satellite-dish" style="color: #ff4757; margin-right: 6px;"></i> 超級好物雷達授權</span>
                         <label style="position: relative; display: inline-block; width: 44px; height: 24px; margin: 0;">
                             <input type="checkbox" id="modal-deal-radar-auth" style="opacity: 0; width: 0; height: 0;">
                             <span id="modal-radar-slider" style="position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #ccc; transition: .3s; border-radius: 24px;"></span>
                         </label>
                     </div>
-                    <!-- === å¥½ç‰©é›·é”æŽˆæ¬ŠæŽ§åˆ¶ END === -->
+                    <!-- === 好物雷達授權控制 END === -->
                     <div id="modal-notes" class="modal-notes-grid">
-                        <!-- å‹•æ…‹å¡«å…¥ -->
+                        <!-- 動態填入 -->
                     </div>
                 </div>
             </div>
@@ -176,9 +176,8 @@
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-storage-compat.js"></script>
 
     <!-- Admin Script -->
-    <script src="js/firebase-config.js?v=2.7.33"></script>
-    <script src="js/admin_access.js?v=2.7.33"></script>
-    <script src="js/admin.js?v=2.7.33"></script>
+    <script src="js/firebase-config.js?v=2.7.32"></script>
+    <script src="js/admin_access.js?v=2.7.32"></script>
+    <script src="js/admin.js?v=2.7.32"></script>
 </body>
 </html>
-

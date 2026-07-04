@@ -1,11 +1,10 @@
-﻿{
+{
   "name": "post-it-board",
-  "version": "2.7.33",
-  "description": "Post It â€” ä½ çš„æ•¸ä½ç™½æ¿",
+  "version": "2.7.32",
+  "description": "Post It — 你的數位白板",
   "scripts": {
     "dev": "npx http-server ./ -p 5051 -a localhost -c-1 --cors -o",
     "deploy": "node scripts/deploy.js"
   },
   "private": true
 }
-
