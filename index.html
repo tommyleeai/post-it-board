@@ -1,13 +1,13 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-TW">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Post It — 你的數位白板</title>
+    <title>Post It â€” ä½ çš„æ•¸ä½ç™½æ¿</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
-    <meta name="description" content="一個擬真的數位白板，用 3M 便利貼記錄你的靈感、網址、圖片。隨時隨地，打開就看到。">
-    <meta property="og:title" content="Post It — 你的數位白板">
-    <meta property="og:description" content="用擬真 3M 便利貼記錄一切。">
+    <meta name="description" content="ä¸€å€‹æ“¬çœŸçš„æ•¸ä½ç™½æ¿ï¼Œç”¨ 3M ä¾¿åˆ©è²¼è¨˜éŒ„ä½ çš„éˆæ„Ÿã€ç¶²å€ã€åœ–ç‰‡ã€‚éš¨æ™‚éš¨åœ°ï¼Œæ‰“é–‹å°±çœ‹åˆ°ã€‚">
+    <meta property="og:title" content="Post It â€” ä½ çš„æ•¸ä½ç™½æ¿">
+    <meta property="og:description" content="ç”¨æ“¬çœŸ 3M ä¾¿åˆ©è²¼è¨˜éŒ„ä¸€åˆ‡ã€‚">
     <meta property="og:type" content="website">
 
     <!-- Google Fonts -->
@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="css/style.css?v=3.85">
     <link rel="stylesheet" href="css/animations.css">
     
-    <!-- 載入動畫全域控制 API (必須盡早載入) -->
+    <!-- è¼‰å…¥å‹•ç•«å…¨åŸŸæŽ§åˆ¶ API (å¿…é ˆç›¡æ—©è¼‰å…¥) -->
     <script>
         window.updateLoader = function(percent, text) {
             const loader = document.getElementById('global-loader');
@@ -31,11 +31,11 @@
             if (fill) fill.style.width = percent + '%';
             if (textEl && text) textEl.textContent = text;
             
-            // 當進度達 100%，延遲 500ms 後隱藏，讓進度條動畫跑完
+            // ç•¶é€²åº¦é” 100%ï¼Œå»¶é² 500ms å¾Œéš±è—ï¼Œè®“é€²åº¦æ¢å‹•ç•«è·‘å®Œ
             if (percent >= 100 && loader) {
                 setTimeout(() => {
                     loader.classList.add('hidden');
-                    // 等待淡出動畫結束後完全移除 pointer-events
+                    // ç­‰å¾…æ·¡å‡ºå‹•ç•«çµæŸå¾Œå®Œå…¨ç§»é™¤ pointer-events
                     setTimeout(() => {
                         loader.style.display = 'none';
                     }, 500);
@@ -45,26 +45,26 @@
     </script>
 </head>
 <body>
-    <!-- 全域載入進度條 -->
+    <!-- å…¨åŸŸè¼‰å…¥é€²åº¦æ¢ -->
     <div id="global-loader" class="global-loader">
         <div class="loader-content">
             <video class="loader-video" autoplay loop muted playsinline>
                 <source src="assets/loader.mp4" type="video/mp4">
             </video>
-            <div class="loader-text" id="loader-text">初始化系統...</div>
+            <div class="loader-text" id="loader-text">åˆå§‹åŒ–ç³»çµ±...</div>
             <div class="progress-bar-container">
                 <div class="progress-bar-fill" id="loader-progress"></div>
             </div>
         </div>
     </div>
 
-    <!-- ===== 登入畫面 ===== -->
+    <!-- ===== ç™»å…¥ç•«é¢ ===== -->
     <div id="login-screen" class="login-screen">
         <div class="login-card">
             <div class="login-logo-img-wrapper">
                 <img src="assets/logo_3d.png" alt="Post It Logo" class="login-logo-img">
             </div>
-            <p class="login-subtitle">你的數位白板，隨手記錄一切靈感</p>
+            <p class="login-subtitle">ä½ çš„æ•¸ä½ç™½æ¿ï¼Œéš¨æ‰‹è¨˜éŒ„ä¸€åˆ‡éˆæ„Ÿ</p>
             <button id="btn-google-login" class="btn-google-login">
                 <svg viewBox="0 0 24 24" width="20" height="20">
                     <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/>
@@ -72,535 +72,535 @@
                     <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
                     <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
                 </svg>
-                <span>使用 Google 帳號登入</span>
+                <span>ä½¿ç”¨ Google å¸³è™Ÿç™»å…¥</span>
             </button>
-            <p class="login-footer">免費使用 · 資料安全儲存在雲端</p>
+            <p class="login-footer">å…è²»ä½¿ç”¨ Â· è³‡æ–™å®‰å…¨å„²å­˜åœ¨é›²ç«¯</p>
         </div>
     </div>
 
-    <!-- ===== 主白板畫面 ===== -->
+    <!-- ===== ä¸»ç™½æ¿ç•«é¢ ===== -->
     <div id="app" class="app hidden">
-        <!-- ===== 全域 Focus Mode 遮罩 ===== -->
+        <!-- ===== å…¨åŸŸ Focus Mode é®ç½© ===== -->
         <div id="focus-overlay" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.closeFocusMode()"></div>
-        <!-- ===== 白板側邊欄 ===== -->
+        <!-- ===== ç™½æ¿å´é‚Šæ¬„ ===== -->
         <div id="mobile-sidebar-overlay" class="mobile-sidebar-overlay"></div>
         <nav id="board-sidebar" class="board-sidebar">
-            <div class="sidebar-toggle" id="sidebar-toggle" title="展開/收合">
+            <div class="sidebar-toggle" id="sidebar-toggle" title="å±•é–‹/æ”¶åˆ">
                 <i class="fa-solid fa-layer-group"></i>
             </div>
             <div class="sidebar-board-list" id="sidebar-board-list">
-                <!-- 動態由 JS 產生白板項目 -->
+                <!-- å‹•æ…‹ç”± JS ç”¢ç”Ÿç™½æ¿é …ç›® -->
             </div>
-            <button class="sidebar-add-btn" id="sidebar-add-btn" title="新增白板">
+            <button class="sidebar-add-btn" id="sidebar-add-btn" title="æ–°å¢žç™½æ¿">
                 <i class="fa-solid fa-plus"></i>
-                <span class="sidebar-label">新增白板</span>
+                <span class="sidebar-label">æ–°å¢žç™½æ¿</span>
             </button>
-            <button class="sidebar-invite-btn" id="sidebar-invite-btn" title="邀請成員共用白板">
+            <button class="sidebar-invite-btn" id="sidebar-invite-btn" title="é‚€è«‹æˆå“¡å…±ç”¨ç™½æ¿">
                 <i class="fa-solid fa-user-plus"></i>
-                <span class="sidebar-label">邀請成員</span>
+                <span class="sidebar-label">é‚€è«‹æˆå“¡</span>
             </button>
         </nav>
-        <!-- 主內容區（工具列 + 白板） -->
+        <!-- ä¸»å…§å®¹å€ï¼ˆå·¥å…·åˆ— + ç™½æ¿ï¼‰ -->
         <div class="app-main">
-        <!-- 頂部工具列 -->
+        <!-- é ‚éƒ¨å·¥å…·åˆ— -->
         <header id="toolbar" class="toolbar">
             <div class="toolbar-left">
                 <div class="toolbar-brand">
                     <img src="assets/logo_3d.png" alt="Post It" class="brand-logo-img">
-                    <span id="app-version" class="app-version" title="查看系統更新與版本紀錄">v2.7.32</span>
+                    <span id="app-version" class="app-version" title="æŸ¥çœ‹ç³»çµ±æ›´æ–°èˆ‡ç‰ˆæœ¬ç´€éŒ„">v2.7.33</span>
                 </div>
             </div>
             <div class="toolbar-right">
                 <div id="online-users-container" class="online-users-container">
-                    <!-- 動態渲染在線使用者頭像 -->
+                    <!-- å‹•æ…‹æ¸²æŸ“åœ¨ç·šä½¿ç”¨è€…é ­åƒ -->
                 </div>
-                <button id="btn-view-archive" class="btn-toolbar" title="歷史歸檔">
+                <button id="btn-view-archive" class="btn-toolbar" title="æ­·å²æ­¸æª”">
                     <i class="fa-solid fa-box-archive"></i>
                 </button>
-                <button id="btn-stock-alerts" class="btn-toolbar" title="股票監控管理" onclick="if(window.PostIt && PostIt.StockAlert) PostIt.StockAlert.showDashboard()">
+                <button id="btn-stock-alerts" class="btn-toolbar" title="è‚¡ç¥¨ç›£æŽ§ç®¡ç†" onclick="if(window.PostIt && PostIt.StockAlert) PostIt.StockAlert.showDashboard()">
                     <i class="fa-solid fa-chart-line"></i>
                 </button>
-                <button id="btn-account-settings" class="btn-toolbar" title="帳號設定">
+                <button id="btn-account-settings" class="btn-toolbar" title="å¸³è™Ÿè¨­å®š">
                     <i class="fa-solid fa-sliders"></i>
                 </button>
-                <button id="btn-auto-sort" class="btn-toolbar" title="自動排列">
+                <button id="btn-auto-sort" class="btn-toolbar" title="è‡ªå‹•æŽ’åˆ—">
                     <i class="fa-solid fa-table-cells"></i>
                 </button>
-                <button id="btn-restore-pos" class="btn-toolbar hidden" title="還原位置">
+                <button id="btn-restore-pos" class="btn-toolbar hidden" title="é‚„åŽŸä½ç½®">
                     <i class="fa-solid fa-rotate-left"></i>
                 </button>
-                <span id="note-count" class="note-count" title="貼紙數量">0 / 50</span>
-                <a id="btn-admin-entry" href="admin.html" class="btn-toolbar btn-admin-entry hidden" title="管理後台" aria-label="管理後台">
+                <span id="note-count" class="note-count" title="è²¼ç´™æ•¸é‡">0 / 50</span>
+                <a id="btn-admin-entry" href="admin.html" class="btn-toolbar btn-admin-entry hidden" title="ç®¡ç†å¾Œå°" aria-label="ç®¡ç†å¾Œå°">
                     <i class="fa-solid fa-gear"></i>
                 </a>
-                <button id="cloud-storage-indicator" class="cloud-storage-indicator hidden" type="button" title="同步總容量使用量" aria-label="同步總容量使用量">
+                <button id="cloud-storage-indicator" class="cloud-storage-indicator hidden" type="button" title="åŒæ­¥ç¸½å®¹é‡ä½¿ç”¨é‡" aria-label="åŒæ­¥ç¸½å®¹é‡ä½¿ç”¨é‡">
                     <i class="fa-solid fa-cloud cloud-storage-icon" aria-hidden="true"></i>
-                    <span class="cloud-storage-text">總容量 --%</span>
+                    <span class="cloud-storage-text">ç¸½å®¹é‡ --%</span>
                     <span class="cloud-storage-bar" aria-hidden="true"><span class="cloud-storage-fill"></span></span>
                 </button>
                 <div id="user-info" class="user-info">
                     <img id="user-avatar" class="user-avatar" src="" alt="avatar">
                     <span id="user-name" class="user-name"></span>
                 </div>
-                <button id="btn-logout" class="btn-logout" title="登出">
+                <button id="btn-logout" class="btn-logout" title="ç™»å‡º">
                     <i class="fa-solid fa-right-from-bracket"></i>
                 </button>
             </div>
         </header>
 
-        <!-- 手機專屬 Navigation Bar -->
+        <!-- æ‰‹æ©Ÿå°ˆå±¬ Navigation Bar -->
         <div class="mobile-tab-bar" id="mobile-tab-bar">
-            <!-- 手機版白板開關 -->
-            <button id="mobile-sidebar-toggle" class="mobile-icon-btn" title="切換白板">
+            <!-- æ‰‹æ©Ÿç‰ˆç™½æ¿é–‹é—œ -->
+            <button id="mobile-sidebar-toggle" class="mobile-icon-btn" title="åˆ‡æ›ç™½æ¿">
                 <i class="fa-solid fa-layer-group"></i>
             </button>
-            <button class="mobile-tab-btn active" data-tab="all">全部</button>
-            <button class="mobile-tab-btn" data-tab="text">文字</button>
-            <button class="mobile-tab-btn" data-tab="image">圖片</button>
+            <button class="mobile-tab-btn active" data-tab="all">å…¨éƒ¨</button>
+            <button class="mobile-tab-btn" data-tab="text">æ–‡å­—</button>
+            <button class="mobile-tab-btn" data-tab="image">åœ–ç‰‡</button>
         </div>
 
-        <!-- 白板區域 -->
+        <!-- ç™½æ¿å€åŸŸ -->
         <main id="whiteboard" class="whiteboard">
-            <!-- 貼紙會動態產生在這裡 -->
+            <!-- è²¼ç´™æœƒå‹•æ…‹ç”¢ç”Ÿåœ¨é€™è£¡ -->
 
-            <!-- 連線 SVG 覆蓋層 -->
+            <!-- é€£ç·š SVG è¦†è“‹å±¤ -->
             <svg id="connections-svg" xmlns="http://www.w3.org/2000/svg"></svg>
 
-            <!-- 群組暗幕 -->
+            <!-- ç¾¤çµ„æš—å¹• -->
             <div id="group-overlay" class="group-overlay"></div>
 
-            <!-- 空白板提示 -->
+            <!-- ç©ºç™½æ¿æç¤º -->
             <div id="empty-hint" class="empty-hint">
                 <i class="fa-regular fa-note-sticky"></i>
-                <p>白板空空的，點右下角 <strong>＋</strong> 新增你的第一張貼紙吧！</p>
+                <p>ç™½æ¿ç©ºç©ºçš„ï¼Œé»žå³ä¸‹è§’ <strong>ï¼‹</strong> æ–°å¢žä½ çš„ç¬¬ä¸€å¼µè²¼ç´™å§ï¼</p>
             </div>
         </main>
 
-        <!-- 右下角 FAB 群組 -->
+        <!-- å³ä¸‹è§’ FAB ç¾¤çµ„ -->
         <div class="fab-group">
 
-            <!-- 圖釘 FAB 按鈕 -->
-            <button id="fab-pin" class="fab-pin" title="圖釘連線">
+            <!-- åœ–é‡˜ FAB æŒ‰éˆ• -->
+            <button id="fab-pin" class="fab-pin" title="åœ–é‡˜é€£ç·š">
                 <img src="assets/pin.png" alt="pin" class="fab-pin-img">
             </button>
 
-            <!-- 印章 FAB 按鈕與左開選單 -->
+            <!-- å°ç«  FAB æŒ‰éˆ•èˆ‡å·¦é–‹é¸å–® -->
             <div class="stamp-wrapper">
                 <div id="stamp-menu" class="stamp-menu"></div>
-                <button id="fab-stamp" class="fab-stamp" title="印章">
+                <button id="fab-stamp" class="fab-stamp" title="å°ç« ">
                     <i class="fa-solid fa-stamp"></i>
                 </button>
             </div>
 
-            <!-- 新增貼紙按鈕 (FAB) -->
-            <button id="fab-add" class="fab-add" title="新增貼紙">
+            <!-- æ–°å¢žè²¼ç´™æŒ‰éˆ• (FAB) -->
+            <button id="fab-add" class="fab-add" title="æ–°å¢žè²¼ç´™">
                 <i class="fa-solid fa-plus"></i>
             </button>
         </div>
 
-        <!-- 自訂印章游標 -->
+        <!-- è‡ªè¨‚å°ç« æ¸¸æ¨™ -->
         <div id="stamp-cursor" class="stamp-cursor" style="display:none"></div>
 
-        <!-- 自訂圖釘游標 -->
+        <!-- è‡ªè¨‚åœ–é‡˜æ¸¸æ¨™ -->
         <div id="pin-cursor" class="pin-cursor" style="display:none">
             <img src="assets/pin.png" alt="pin" class="cursor-pin-img">
         </div>
 
-        <!-- 開發環境專用：快速測試按鈕 -->
+        <!-- é–‹ç™¼ç’°å¢ƒå°ˆç”¨ï¼šå¿«é€Ÿæ¸¬è©¦æŒ‰éˆ• -->
         <button id="btn-deal-radar-float" style="position: fixed; bottom: 30px; left: 30px; z-index: 9999; padding: 12px 20px; font-size: 16px; font-weight: bold; background: linear-gradient(135deg, #ff4757, #ff6b81); color: white; border: none; border-radius: 30px; box-shadow: 0 4px 15px rgba(255,107,129,0.4); cursor: grab; transition: transform 0.2s;">
-            🚨 好物雷達
+            ðŸš¨ å¥½ç‰©é›·é”
         </button>
 
-        <!-- === 清除好物按鈕 START === -->
+        <!-- === æ¸…é™¤å¥½ç‰©æŒ‰éˆ• START === -->
         <button id="btn-deal-clear-float" style="position: fixed; bottom: 80px; left: 30px; z-index: 9999; padding: 10px 16px; font-size: 14px; font-weight: bold; background: linear-gradient(135deg, #485460, #2d3436); color: #ff6b6b; border: 2px solid rgba(255,107,107,0.3); border-radius: 30px; box-shadow: 0 4px 15px rgba(0,0,0,0.3); cursor: grab; transition: transform 0.2s, box-shadow 0.2s; display: none;">
-            🗑️ 清除好物
+            ðŸ—‘ï¸ æ¸…é™¤å¥½ç‰©
         </button>
-        <!-- === 清除好物按鈕 END === -->
+        <!-- === æ¸…é™¤å¥½ç‰©æŒ‰éˆ• END === -->
 
-        <!-- ===== 貼紙設定面板 ===== -->
+        <!-- ===== è²¼ç´™è¨­å®šé¢æ¿ ===== -->
         <div id="note-settings" class="note-settings hidden">
             <div class="settings-header">
-                <h3>貼紙設定</h3>
-                <button id="btn-close-settings" class="btn-icon" title="關閉">
+                <h3>è²¼ç´™è¨­å®š</h3>
+                <button id="btn-close-settings" class="btn-icon" title="é—œé–‰">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
             <div class="settings-body">
-                <!-- 顏色選擇 -->
+                <!-- é¡è‰²é¸æ“‡ -->
                 <div class="settings-section">
-                    <label>貼紙顏色</label>
+                    <label>è²¼ç´™é¡è‰²</label>
                     <div id="color-picker" class="color-picker">
-                        <button class="color-swatch active" data-color="#FFF176" style="background:#FFF176" title="黃色"></button>
-                        <button class="color-swatch" data-color="#F48FB1" style="background:#F48FB1" title="粉紅"></button>
-                        <button class="color-swatch" data-color="#A5D6A7" style="background:#A5D6A7" title="綠色"></button>
-                        <button class="color-swatch" data-color="#90CAF9" style="background:#90CAF9" title="藍色"></button>
-                        <button class="color-swatch" data-color="#FFCC80" style="background:#FFCC80" title="橘色"></button>
-                        <button class="color-swatch" data-color="#CE93D8" style="background:#CE93D8" title="紫色"></button>
+                        <button class="color-swatch active" data-color="#FFF176" style="background:#FFF176" title="é»ƒè‰²"></button>
+                        <button class="color-swatch" data-color="#F48FB1" style="background:#F48FB1" title="ç²‰ç´…"></button>
+                        <button class="color-swatch" data-color="#A5D6A7" style="background:#A5D6A7" title="ç¶ è‰²"></button>
+                        <button class="color-swatch" data-color="#90CAF9" style="background:#90CAF9" title="è—è‰²"></button>
+                        <button class="color-swatch" data-color="#FFCC80" style="background:#FFCC80" title="æ©˜è‰²"></button>
+                        <button class="color-swatch" data-color="#CE93D8" style="background:#CE93D8" title="ç´«è‰²"></button>
                     </div>
                 </div>
-                <!-- 圖片上傳 -->
+                <!-- åœ–ç‰‡ä¸Šå‚³ -->
                 <div class="settings-section">
-                    <label>上傳圖片</label>
+                    <label>ä¸Šå‚³åœ–ç‰‡</label>
                     <button id="btn-upload-image" class="btn-upload">
                         <i class="fa-solid fa-image"></i>
-                        <span>選擇圖片</span>
+                        <span>é¸æ“‡åœ–ç‰‡</span>
                     </button>
                     <input type="file" id="file-input" accept="image/*" style="display:none">
                 </div>
-                <!-- 單卡樣式設定 -->
+                <!-- å–®å¡æ¨£å¼è¨­å®š -->
                 <div class="settings-section card-style-section">
-                    <label>文字樣式（此卡專用）</label>
+                    <label>æ–‡å­—æ¨£å¼ï¼ˆæ­¤å¡å°ˆç”¨ï¼‰</label>
                     <div class="card-style-row">
-                        <label>字型</label>
+                        <label>å­—åž‹</label>
                         <select id="card-font-family">
-                            <option value="">使用帳號預設</option>
-                            <option value="Caveat">Caveat（手寫風）</option>
-                            <option value="Noto Sans TC">Noto Sans TC（中文正黑）</option>
-                            <option value="Inter">Inter（現代無襯線）</option>
-                            <option value="Comic Neue">Comic Neue（漫畫風）</option>
-                            <option value="Kalam">Kalam（手寫風）</option>
+                            <option value="">ä½¿ç”¨å¸³è™Ÿé è¨­</option>
+                            <option value="Caveat">Caveatï¼ˆæ‰‹å¯«é¢¨ï¼‰</option>
+                            <option value="Noto Sans TC">Noto Sans TCï¼ˆä¸­æ–‡æ­£é»‘ï¼‰</option>
+                            <option value="Inter">Interï¼ˆç¾ä»£ç„¡è¥¯ç·šï¼‰</option>
+                            <option value="Comic Neue">Comic Neueï¼ˆæ¼«ç•«é¢¨ï¼‰</option>
+                            <option value="Kalam">Kalamï¼ˆæ‰‹å¯«é¢¨ï¼‰</option>
                         </select>
                     </div>
                     <div class="card-style-row">
-                        <label>字體大小</label>
-                        <input type="number" id="card-font-size" min="12" max="48" placeholder="預設">
+                        <label>å­—é«”å¤§å°</label>
+                        <input type="number" id="card-font-size" min="12" max="48" placeholder="é è¨­">
                     </div>
                     <div class="card-style-row">
-                        <label>字體顏色</label>
+                        <label>å­—é«”é¡è‰²</label>
                         <input type="color" id="card-font-color" value="#000000">
                     </div>
                     <button id="btn-reset-card-style" class="btn-reset-card-style">
                         <i class="fa-solid fa-rotate-left"></i>
-                        <span>重設為帳號預設</span>
+                        <span>é‡è¨­ç‚ºå¸³è™Ÿé è¨­</span>
                     </button>
                 </div>
-                <!-- 彩色流光效果 -->
+                <!-- å½©è‰²æµå…‰æ•ˆæžœ -->
                 <div class="settings-section">
                     <button id="btn-rainbow" class="btn-rainbow">
                         <i class="fa-solid fa-wand-magic-sparkles"></i>
-                        <span>彩色流光效果</span>
+                        <span>å½©è‰²æµå…‰æ•ˆæžœ</span>
                     </button>
                 </div>
-                <!-- 蓋章完成 -->
+                <!-- è“‹ç« å®Œæˆ -->
 
                 <div class="settings-section">
                     <button id="btn-stamp-complete" class="btn-stamp">
                         <i class="fa-solid fa-stamp"></i>
-                        <span>蓋章完成，歸檔</span>
+                        <span>è“‹ç« å®Œæˆï¼Œæ­¸æª”</span>
                     </button>
                 </div>
-                <!-- 刪除 -->
+                <!-- åˆªé™¤ -->
                 <div class="settings-section">
                     <button id="btn-delete-note" class="btn-delete">
                         <i class="fa-solid fa-trash-can"></i>
-                        <span>刪除這張貼紙</span>
+                        <span>åˆªé™¤é€™å¼µè²¼ç´™</span>
                     </button>
                 </div>
             </div>
         </div>
 
-        <!-- ===== 貼紙設定面板背景遮罩 ===== -->
-        <!-- 股票警報監控面板 Modal -->
+        <!-- ===== è²¼ç´™è¨­å®šé¢æ¿èƒŒæ™¯é®ç½© ===== -->
+        <!-- è‚¡ç¥¨è­¦å ±ç›£æŽ§é¢æ¿ Modal -->
         <div id="stock-alert-dashboard" class="stock-alert-dashboard hidden">
             <div class="dashboard-header">
-                <h3 class="dashboard-title"><i class="fa-solid fa-chart-line"></i> 股票警報監控面板</h3>
-                <button id="btn-close-dashboard" class="btn-icon" title="關閉">
+                <h3 class="dashboard-title"><i class="fa-solid fa-chart-line"></i> è‚¡ç¥¨è­¦å ±ç›£æŽ§é¢æ¿</h3>
+                <button id="btn-close-dashboard" class="btn-icon" title="é—œé–‰">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
             <div class="dashboard-body">
                 <div class="dashboard-summary">
-                    目前共有 <span id="alert-dashboard-count" style="color: #10b981; font-weight: bold;">0</span> 個啟用的警報
+                    ç›®å‰å…±æœ‰ <span id="alert-dashboard-count" style="color: #10b981; font-weight: bold;">0</span> å€‹å•Ÿç”¨çš„è­¦å ±
                 </div>
                 <div id="alert-dashboard-list" class="alert-dashboard-list">
-                    <!-- 動態生成監控清單 -->
+                    <!-- å‹•æ…‹ç”Ÿæˆç›£æŽ§æ¸…å–® -->
                 </div>
             </div>
         </div>
 
         <div id="settings-overlay" class="settings-overlay unified-overlay hidden"></div>
 
-        <!-- ===== 帳號控制台 Modal ===== -->
+        <!-- ===== å¸³è™ŸæŽ§åˆ¶å° Modal ===== -->
         <div id="account-modal-overlay" class="account-modal-overlay unified-overlay"></div>
         <div id="account-modal" class="account-modal">
             <div class="account-modal-header">
-                <h2><i class="fa-solid fa-sliders"></i> 帳號預設設定</h2>
-                <button id="btn-close-account" class="btn-icon" title="關閉">
+                <h2><i class="fa-solid fa-sliders"></i> å¸³è™Ÿé è¨­è¨­å®š</h2>
+                <button id="btn-close-account" class="btn-icon" title="é—œé–‰">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
             <div class="account-modal-body">
-                <!-- 字型 -->
+                <!-- å­—åž‹ -->
                 <div class="account-section">
-                    <label>預設字型</label>
+                    <label>é è¨­å­—åž‹</label>
                     <select id="account-font-family">
-                        <option value="Caveat">Caveat（手寫風）</option>
-                        <option value="Noto Sans TC">Noto Sans TC（中文正黑）</option>
-                        <option value="Inter">Inter（現代無襯線）</option>
-                        <option value="Comic Neue">Comic Neue（漫畫風）</option>
-                        <option value="Kalam">Kalam（手寫風）</option>
+                        <option value="Caveat">Caveatï¼ˆæ‰‹å¯«é¢¨ï¼‰</option>
+                        <option value="Noto Sans TC">Noto Sans TCï¼ˆä¸­æ–‡æ­£é»‘ï¼‰</option>
+                        <option value="Inter">Interï¼ˆç¾ä»£ç„¡è¥¯ç·šï¼‰</option>
+                        <option value="Comic Neue">Comic Neueï¼ˆæ¼«ç•«é¢¨ï¼‰</option>
+                        <option value="Kalam">Kalamï¼ˆæ‰‹å¯«é¢¨ï¼‰</option>
                     </select>
                 </div>
-                <!-- 字體大小 -->
+                <!-- å­—é«”å¤§å° -->
                 <div class="account-section">
-                    <label>預設字體大小</label>
+                    <label>é è¨­å­—é«”å¤§å°</label>
                     <div class="range-wrapper">
                         <input type="range" id="account-font-size" min="14" max="36" value="20">
                         <span id="account-font-size-value" class="range-value">20px</span>
                     </div>
                 </div>
-                <!-- 字體顏色 -->
+                <!-- å­—é«”é¡è‰² -->
                 <div class="account-section">
-                    <label>預設字體顏色</label>
+                    <label>é è¨­å­—é«”é¡è‰²</label>
                     <div class="font-color-picker">
                         <div class="font-color-swatches" id="font-color-swatches">
-                            <!-- JS 動態產生 -->
+                            <!-- JS å‹•æ…‹ç”¢ç”Ÿ -->
                         </div>
                         <div class="font-color-custom">
-                            <input type="color" id="account-font-color-custom" value="#000000" title="自訂顏色">
+                            <input type="color" id="account-font-color-custom" value="#000000" title="è‡ªè¨‚é¡è‰²">
                         </div>
                     </div>
                 </div>
-                <!-- 預設貼紙顏色 -->
+                <!-- é è¨­è²¼ç´™é¡è‰² -->
                 <div class="account-section">
-                    <label>預設貼紙顏色</label>
+                    <label>é è¨­è²¼ç´™é¡è‰²</label>
                     <div id="account-note-color" class="color-picker">
-                        <button class="color-swatch" data-color="random" style="background: conic-gradient(from 0deg, #FFF176 0%, #F48FB1 20%, #CE93D8 40%, #90CAF9 60%, #A5D6A7 80%, #FFCC80 100%);" title="隨機"></button>
-                        <button class="color-swatch" data-color="#FFF176" style="background:#FFF176" title="黃色"></button>
-                        <button class="color-swatch" data-color="#F48FB1" style="background:#F48FB1" title="粉紅"></button>
-                        <button class="color-swatch" data-color="#A5D6A7" style="background:#A5D6A7" title="綠色"></button>
-                        <button class="color-swatch" data-color="#90CAF9" style="background:#90CAF9" title="藍色"></button>
-                        <button class="color-swatch" data-color="#FFCC80" style="background:#FFCC80" title="橘色"></button>
-                        <button class="color-swatch" data-color="#CE93D8" style="background:#CE93D8" title="紫色"></button>
+                        <button class="color-swatch" data-color="random" style="background: conic-gradient(from 0deg, #FFF176 0%, #F48FB1 20%, #CE93D8 40%, #90CAF9 60%, #A5D6A7 80%, #FFCC80 100%);" title="éš¨æ©Ÿ"></button>
+                        <button class="color-swatch" data-color="#FFF176" style="background:#FFF176" title="é»ƒè‰²"></button>
+                        <button class="color-swatch" data-color="#F48FB1" style="background:#F48FB1" title="ç²‰ç´…"></button>
+                        <button class="color-swatch" data-color="#A5D6A7" style="background:#A5D6A7" title="ç¶ è‰²"></button>
+                        <button class="color-swatch" data-color="#90CAF9" style="background:#90CAF9" title="è—è‰²"></button>
+                        <button class="color-swatch" data-color="#FFCC80" style="background:#FFCC80" title="æ©˜è‰²"></button>
+                        <button class="color-swatch" data-color="#CE93D8" style="background:#CE93D8" title="ç´«è‰²"></button>
                     </div>
                 </div>
-                <!-- AI 助手設定 -->
+                <!-- AI åŠ©æ‰‹è¨­å®š -->
                 <div class="account-section">
-                    <label>AI 語意解析引擎選擇</label>
+                    <label>AI èªžæ„è§£æžå¼•æ“Žé¸æ“‡</label>
                     <select id="account-ai-engine" class="settings-input" style="width: 100%; margin-bottom: 10px;">
-                        <option value="gemini">Google Gemini (預設)</option>
-                        <option value="minimax">MiniMax-M2.7 (中國版)</option>
+                        <option value="gemini">Google Gemini (é è¨­)</option>
+                        <option value="minimax">MiniMax-M2.7 (ä¸­åœ‹ç‰ˆ)</option>
                     </select>
 
                     <div id="ai-engine-gemini-group">
-                        <label style="font-size: 0.85em; color: #555; margin-bottom: 4px; display: block;">Gemini API 金鑰</label>
+                        <label style="font-size: 0.85em; color: #555; margin-bottom: 4px; display: block;">Gemini API é‡‘é‘°</label>
                         <div style="display: flex; gap: 8px; margin-bottom: 6px;">
-                            <input type="password" id="account-ai-key" class="settings-input" placeholder="請至 Google AI Studio 申請後填入" style="flex: 1;">
-                            <button id="btn-test-gemini" type="button" style="padding: 0 15px; border-radius: 8px; border: 1px solid #ddd; background: #f8f9fa; cursor: pointer; white-space: nowrap;">⚡ 測試連線</button>
+                            <input type="password" id="account-ai-key" class="settings-input" placeholder="è«‹è‡³ Google AI Studio ç”³è«‹å¾Œå¡«å…¥" style="flex: 1;">
+                            <button id="btn-test-gemini" type="button" style="padding: 0 15px; border-radius: 8px; border: 1px solid #ddd; background: #f8f9fa; cursor: pointer; white-space: nowrap;">âš¡ æ¸¬è©¦é€£ç·š</button>
                         </div>
                     </div>
 
                     <div id="ai-engine-minimax-group" style="display: none;">
-                        <label style="font-size: 0.85em; color: #555; margin-bottom: 4px; display: block;">MiniMax API 金鑰</label>
+                        <label style="font-size: 0.85em; color: #555; margin-bottom: 4px; display: block;">MiniMax API é‡‘é‘°</label>
                         <div style="display: flex; gap: 8px; margin-bottom: 6px;">
-                            <input type="password" id="account-minimax-key" class="settings-input" placeholder="請填入 MiniMax API 金鑰" style="flex: 1;">
-                            <button id="btn-test-minimax" type="button" style="padding: 0 15px; border-radius: 8px; border: 1px solid #ddd; background: #f8f9fa; cursor: pointer; white-space: nowrap;">⚡ 測試連線</button>
+                            <input type="password" id="account-minimax-key" class="settings-input" placeholder="è«‹å¡«å…¥ MiniMax API é‡‘é‘°" style="flex: 1;">
+                            <button id="btn-test-minimax" type="button" style="padding: 0 15px; border-radius: 8px; border: 1px solid #ddd; background: #f8f9fa; cursor: pointer; white-space: nowrap;">âš¡ æ¸¬è©¦é€£ç·š</button>
                         </div>
                     </div>
                     
-                    <p style="font-size: 0.8em; color: #777; margin: 6px 0 0;">僅儲存在本機瀏覽器。未填寫時，AI 提醒、待辦提取、股價語意解析將無法使用。</p>
+                    <p style="font-size: 0.8em; color: #777; margin: 6px 0 0;">åƒ…å„²å­˜åœ¨æœ¬æ©Ÿç€è¦½å™¨ã€‚æœªå¡«å¯«æ™‚ï¼ŒAI æé†’ã€å¾…è¾¦æå–ã€è‚¡åƒ¹èªžæ„è§£æžå°‡ç„¡æ³•ä½¿ç”¨ã€‚</p>
                 </div>
-                <!-- 好物報報 API Token -->
+                <!-- å¥½ç‰©å ±å ± API Token -->
                 <div class="account-section">
-                    <label>好物報報 API Token（股價監控 / 好物雷達）</label>
+                    <label>å¥½ç‰©å ±å ± API Tokenï¼ˆè‚¡åƒ¹ç›£æŽ§ / å¥½ç‰©é›·é”ï¼‰</label>
                     <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                        <input type="password" id="account-external-api-token" class="settings-input" placeholder="從好物報報複製 Token 後貼上" style="flex: 1; min-width: 200px;">
-                        <button id="btn-open-tdeals-token" type="button" style="padding: 0 12px; border-radius: 8px; border: 1px solid #1976D2; background: #E3F2FD; color: #1565C0; cursor: pointer; white-space: nowrap;">🔗 去好物報報取得</button>
-                        <button id="btn-test-external-token" type="button" style="padding: 0 12px; border-radius: 8px; border: 1px solid #ddd; background: #f8f9fa; cursor: pointer; white-space: nowrap;">⚡ 測試連線</button>
+                        <input type="password" id="account-external-api-token" class="settings-input" placeholder="å¾žå¥½ç‰©å ±å ±è¤‡è£½ Token å¾Œè²¼ä¸Š" style="flex: 1; min-width: 200px;">
+                        <button id="btn-open-tdeals-token" type="button" style="padding: 0 12px; border-radius: 8px; border: 1px solid #1976D2; background: #E3F2FD; color: #1565C0; cursor: pointer; white-space: nowrap;">ðŸ”— åŽ»å¥½ç‰©å ±å ±å–å¾—</button>
+                        <button id="btn-test-external-token" type="button" style="padding: 0 12px; border-radius: 8px; border: 1px solid #ddd; background: #f8f9fa; cursor: pointer; white-space: nowrap;">âš¡ æ¸¬è©¦é€£ç·š</button>
                     </div>
                     <p style="font-size: 0.8em; color: #777; margin: 8px 0 0; line-height: 1.6;">
-                        ① 按上方「去好物報報取得」→ 登入後在「我的帳號」按「🔑 取得 Key」<br>
-                        ② 複製 Token 貼到這裡 → 按「⚡ 測試連線」確認 → 按「儲存設定」
+                        â‘  æŒ‰ä¸Šæ–¹ã€ŒåŽ»å¥½ç‰©å ±å ±å–å¾—ã€â†’ ç™»å…¥å¾Œåœ¨ã€Œæˆ‘çš„å¸³è™Ÿã€æŒ‰ã€ŒðŸ”‘ å–å¾— Keyã€<br>
+                        â‘¡ è¤‡è£½ Token è²¼åˆ°é€™è£¡ â†’ æŒ‰ã€Œâš¡ æ¸¬è©¦é€£ç·šã€ç¢ºèª â†’ æŒ‰ã€Œå„²å­˜è¨­å®šã€
                     </p>
                 </div>
-                <!-- === 好物雷達開關 START === -->
+                <!-- === å¥½ç‰©é›·é”é–‹é—œ START === -->
                 <div class="account-section" id="deal-radar-toggle-section" style="border-top: 1px dashed #ddd; padding-top: 15px; margin-top: 15px;">
                     <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer;">
-                        <span>🚨 啟用超級好物雷達（自動彈出貼紙與語音播報）</span>
+                        <span>ðŸš¨ å•Ÿç”¨è¶…ç´šå¥½ç‰©é›·é”ï¼ˆè‡ªå‹•å½ˆå‡ºè²¼ç´™èˆ‡èªžéŸ³æ’­å ±ï¼‰</span>
                         <input type="checkbox" id="account-deal-radar-enable" style="width: 18px; height: 18px; cursor: pointer;">
                     </label>
                     <p style="font-size: 0.8em; color: #777; margin: 6px 0 0;">
-                        開啟後，系統會在有超級好物時自動跳出貼紙並用語音提醒您。需要管理員授權後才可使用。
+                        é–‹å•Ÿå¾Œï¼Œç³»çµ±æœƒåœ¨æœ‰è¶…ç´šå¥½ç‰©æ™‚è‡ªå‹•è·³å‡ºè²¼ç´™ä¸¦ç”¨èªžéŸ³æé†’æ‚¨ã€‚éœ€è¦ç®¡ç†å“¡æŽˆæ¬Šå¾Œæ‰å¯ä½¿ç”¨ã€‚
                     </p>
                 </div>
-                <!-- === 好物雷達開關 END === -->
-                <!-- Ollama 本地 AI 備援設定 -->
+                <!-- === å¥½ç‰©é›·é”é–‹é—œ END === -->
+                <!-- Ollama æœ¬åœ° AI å‚™æ´è¨­å®š -->
                 <div class="account-section" style="border-top: 1px dashed #ddd; padding-top: 15px; margin-top: 15px;">
                     <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer;">
-                        <span>啟用本地端 Ollama AI 備援 (遇 503 時)</span>
+                        <span>å•Ÿç”¨æœ¬åœ°ç«¯ Ollama AI å‚™æ´ (é‡ 503 æ™‚)</span>
                         <input type="checkbox" id="account-ollama-enable" style="width: 18px; height: 18px; cursor: pointer;">
                     </label>
                     <div id="ollama-settings-group" style="display: none; flex-direction: column; gap: 10px; margin-top: 12px;">
                         <div>
-                            <label style="font-size: 0.85em; color: #555; margin-bottom: 4px; display: block;">Ollama 伺服器網址</label>
-                            <input type="text" id="account-ollama-url" class="settings-input" placeholder="預設: http://localhost:11434">
+                            <label style="font-size: 0.85em; color: #555; margin-bottom: 4px; display: block;">Ollama ä¼ºæœå™¨ç¶²å€</label>
+                            <input type="text" id="account-ollama-url" class="settings-input" placeholder="é è¨­: http://localhost:11434">
                         </div>
                         <div>
-                            <label style="font-size: 0.85em; color: #555; margin-bottom: 4px; display: block;">Ollama 模型名稱 (必須確切命中)</label>
+                            <label style="font-size: 0.85em; color: #555; margin-bottom: 4px; display: block;">Ollama æ¨¡åž‹åç¨± (å¿…é ˆç¢ºåˆ‡å‘½ä¸­)</label>
                             <div style="display: flex; gap: 8px;">
-                                <input type="text" id="account-ollama-model" class="settings-input" placeholder="例如: gemma4:31b" style="flex: 1;">
-                                <button id="btn-test-ollama" style="padding: 0 15px; border-radius: 8px; border: 1px solid #ddd; background: #f8f9fa; cursor: pointer; white-space: nowrap;">⚡ 測試連線</button>
+                                <input type="text" id="account-ollama-model" class="settings-input" placeholder="ä¾‹å¦‚: gemma4:31b" style="flex: 1;">
+                                <button id="btn-test-ollama" style="padding: 0 15px; border-radius: 8px; border: 1px solid #ddd; background: #f8f9fa; cursor: pointer; white-space: nowrap;">âš¡ æ¸¬è©¦é€£ç·š</button>
                             </div>
                         </div>
                     </div>
                 </div>
-                <!-- 白板背景圖片設定 -->
+                <!-- ç™½æ¿èƒŒæ™¯åœ–ç‰‡è¨­å®š -->
                 <div class="account-section">
-                    <label>自訂白板背景（圖片網址）</label>
+                    <label>è‡ªè¨‚ç™½æ¿èƒŒæ™¯ï¼ˆåœ–ç‰‡ç¶²å€ï¼‰</label>
                     <div class="bg-settings-row" style="display: flex; gap: 8px; align-items: center;">
-                        <input type="text" id="account-bg-image-url" class="settings-input" placeholder="留空使用預設，也可貼上網址或上傳" style="flex: 1;">
-                        <button id="btn-upload-bg-image" title="上傳自訂背景" style="padding: 10px 14px; border: 1px solid #ddd; background: #f8f9fa; border-radius: 8px; cursor: pointer; color: #555; transition: all 0.2s;">
+                        <input type="text" id="account-bg-image-url" class="settings-input" placeholder="ç•™ç©ºä½¿ç”¨é è¨­ï¼Œä¹Ÿå¯è²¼ä¸Šç¶²å€æˆ–ä¸Šå‚³" style="flex: 1;">
+                        <button id="btn-upload-bg-image" title="ä¸Šå‚³è‡ªè¨‚èƒŒæ™¯" style="padding: 10px 14px; border: 1px solid #ddd; background: #f8f9fa; border-radius: 8px; cursor: pointer; color: #555; transition: all 0.2s;">
                             <i class="fa-solid fa-cloud-arrow-up"></i>
                         </button>
                         <input type="file" id="bg-file-input" accept="image/*" style="display:none">
                     </div>
                 </div>
-                <!-- 預覽 -->
+                <!-- é è¦½ -->
                 <div class="settings-preview" id="settings-preview">
-                    <span class="settings-preview-text" id="settings-preview-text">預覽文字效果 Preview</span>
+                    <span class="settings-preview-text" id="settings-preview-text">é è¦½æ–‡å­—æ•ˆæžœ Preview</span>
                 </div>
-                <!-- 操作按鈕 -->
+                <!-- æ“ä½œæŒ‰éˆ• -->
                 <div class="account-modal-actions">
                     <button id="btn-save-account-settings" class="btn-save-settings">
-                        <i class="fa-solid fa-check"></i> 儲存設定
+                        <i class="fa-solid fa-check"></i> å„²å­˜è¨­å®š
                     </button>
                     <button id="btn-reset-account-settings" class="btn-reset-settings">
-                        <i class="fa-solid fa-rotate-left"></i> 重設
+                        <i class="fa-solid fa-rotate-left"></i> é‡è¨­
                     </button>
                 </div>
             </div>
         </div>
 
-        <!-- ===== 歷史歸檔 Archive Modal ===== -->
+        <!-- ===== æ­·å²æ­¸æª” Archive Modal ===== -->
         <div id="archive-modal-overlay" class="account-modal-overlay unified-overlay"></div>
         <div id="archive-modal" class="account-modal archive-modal-container">
             <div class="account-modal-header">
-                <h2><i class="fa-solid fa-box-archive"></i> 歷史歸檔區</h2>
-                <button id="btn-close-archive" class="btn-icon" title="關閉">
+                <h2><i class="fa-solid fa-box-archive"></i> æ­·å²æ­¸æª”å€</h2>
+                <button id="btn-close-archive" class="btn-icon" title="é—œé–‰">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
             <div class="account-modal-body archive-modal-body">
                 <div id="archive-grid" class="archive-grid">
-                    <!-- 動態由 JS 產生迷你歷史卡片 -->
-                    <div class="archive-empty-state">加載中...</div>
+                    <!-- å‹•æ…‹ç”± JS ç”¢ç”Ÿè¿·ä½ æ­·å²å¡ç‰‡ -->
+                    <div class="archive-empty-state">åŠ è¼‰ä¸­...</div>
                 </div>
             </div>
         </div>
         
         </div> <!-- /.app-main -->
 
-        <!-- ===== 更新日誌 Changelog Modal ===== -->
+        <!-- ===== æ›´æ–°æ—¥èªŒ Changelog Modal ===== -->
         <div id="changelog-modal-overlay" class="account-modal-overlay unified-overlay"></div>
         <div id="changelog-modal" class="account-modal changelog-modal-container">
             <div class="account-modal-header">
-                <h2><i class="fa-solid fa-bullhorn"></i> 系統更新日誌</h2>
-                <button id="btn-close-changelog" class="btn-icon" title="關閉">
+                <h2><i class="fa-solid fa-bullhorn"></i> ç³»çµ±æ›´æ–°æ—¥èªŒ</h2>
+                <button id="btn-close-changelog" class="btn-icon" title="é—œé–‰">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
             <div class="account-modal-body changelog-modal-body">
                 <div id="changelog-content" class="changelog-content">
-                    <div class="loading-cell">載入中...</div>
+                    <div class="loading-cell">è¼‰å…¥ä¸­...</div>
                 </div>
             </div>
         </div>
 
-        <!-- ===== 白板管理 Modal ===== -->
+        <!-- ===== ç™½æ¿ç®¡ç† Modal ===== -->
         <div id="board-modal-overlay" class="account-modal-overlay unified-overlay"></div>
         <div id="board-modal" class="account-modal board-modal-container">
             <div class="account-modal-header">
-                <h2 id="board-modal-title"><i class="fa-solid fa-chalkboard"></i> 新增白板</h2>
-                <button id="btn-close-board-modal" class="btn-icon" title="關閉">
+                <h2 id="board-modal-title"><i class="fa-solid fa-chalkboard"></i> æ–°å¢žç™½æ¿</h2>
+                <button id="btn-close-board-modal" class="btn-icon" title="é—œé–‰">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
             <div class="account-modal-body">
                 <div class="account-section">
-                    <label>白板名稱</label>
-                    <input type="text" id="board-name-input" class="settings-input" placeholder="例如：工作、學校、生活" maxlength="20">
+                    <label>ç™½æ¿åç¨±</label>
+                    <input type="text" id="board-name-input" class="settings-input" placeholder="ä¾‹å¦‚ï¼šå·¥ä½œã€å­¸æ ¡ã€ç”Ÿæ´»" maxlength="20">
                 </div>
                 <div class="account-section">
-                    <label>圖示 (Emoji)</label>
+                    <label>åœ–ç¤º (Emoji)</label>
                     <div class="board-icon-picker" id="board-icon-picker">
-                        <!-- 常用 & 工作 -->
-                        <button class="board-icon-option active" data-icon="📌">📌</button>
-                        <button class="board-icon-option" data-icon="💼">💼</button>
-                        <button class="board-icon-option" data-icon="📋">📋</button>
-                        <button class="board-icon-option" data-icon="📝">📝</button>
-                        <button class="board-icon-option" data-icon="📂">📂</button>
-                        <button class="board-icon-option" data-icon="💡">💡</button>
-                        <button class="board-icon-option" data-icon="🎯">🎯</button>
-                        <button class="board-icon-option" data-icon="📊">📊</button>
-                        <button class="board-icon-option" data-icon="💰">💰</button>
-                        <button class="board-icon-option" data-icon="🏦">🏦</button>
-                        <!-- 學習 & 教育 -->
-                        <button class="board-icon-option" data-icon="🎓">🎓</button>
-                        <button class="board-icon-option" data-icon="📚">📚</button>
-                        <button class="board-icon-option" data-icon="✏️">✏️</button>
-                        <button class="board-icon-option" data-icon="🔬">🔬</button>
-                        <button class="board-icon-option" data-icon="🧪">🧪</button>
-                        <button class="board-icon-option" data-icon="🧠">🧠</button>
-                        <button class="board-icon-option" data-icon="💻">💻</button>
-                        <button class="board-icon-option" data-icon="📐">📐</button>
-                        <!-- 生活 & 家庭 -->
-                        <button class="board-icon-option" data-icon="🏠">🏠</button>
-                        <button class="board-icon-option" data-icon="🛒">🛒</button>
-                        <button class="board-icon-option" data-icon="🧹">🧹</button>
-                        <button class="board-icon-option" data-icon="🛋️">🛋️</button>
-                        <button class="board-icon-option" data-icon="👨‍👩‍👧‍👦">👨‍👩‍👧‍👦</button>
-                        <button class="board-icon-option" data-icon="👶">👶</button>
-                        <button class="board-icon-option" data-icon="🐾">🐾</button>
-                        <button class="board-icon-option" data-icon="🌱">🌱</button>
-                        <!-- 健康 & 運動 -->
-                        <button class="board-icon-option" data-icon="🏃">🏃</button>
-                        <button class="board-icon-option" data-icon="💪">💪</button>
-                        <button class="board-icon-option" data-icon="🧘">🧘</button>
-                        <button class="board-icon-option" data-icon="🏋️">🏋️</button>
-                        <button class="board-icon-option" data-icon="⚽">⚽</button>
-                        <button class="board-icon-option" data-icon="🏀">🏀</button>
-                        <button class="board-icon-option" data-icon="🎾">🎾</button>
-                        <button class="board-icon-option" data-icon="🏊">🏊</button>
-                        <!-- 興趣 & 娛樂 -->
-                        <button class="board-icon-option" data-icon="🎨">🎨</button>
-                        <button class="board-icon-option" data-icon="🎵">🎵</button>
-                        <button class="board-icon-option" data-icon="🎮">🎮</button>
-                        <button class="board-icon-option" data-icon="🎬">🎬</button>
-                        <button class="board-icon-option" data-icon="📷">📷</button>
-                        <button class="board-icon-option" data-icon="🎸">🎸</button>
-                        <button class="board-icon-option" data-icon="🎤">🎤</button>
-                        <button class="board-icon-option" data-icon="📺">📺</button>
-                        <!-- 食物 & 飲品 -->
-                        <button class="board-icon-option" data-icon="🍳">🍳</button>
-                        <button class="board-icon-option" data-icon="🍕">🍕</button>
-                        <button class="board-icon-option" data-icon="🍜">🍜</button>
-                        <button class="board-icon-option" data-icon="☕">☕</button>
-                        <button class="board-icon-option" data-icon="🍰">🍰</button>
-                        <button class="board-icon-option" data-icon="🍺">🍺</button>
-                        <!-- 旅行 & 交通 -->
-                        <button class="board-icon-option" data-icon="✈️">✈️</button>
-                        <button class="board-icon-option" data-icon="🚗">🚗</button>
-                        <button class="board-icon-option" data-icon="🗺️">🗺️</button>
-                        <button class="board-icon-option" data-icon="🏖️">🏖️</button>
-                        <button class="board-icon-option" data-icon="🏔️">🏔️</button>
-                        <button class="board-icon-option" data-icon="🌏">🌏</button>
-                        <!-- 情感 & 符號 -->
-                        <button class="board-icon-option" data-icon="❤️">❤️</button>
-                        <button class="board-icon-option" data-icon="⭐">⭐</button>
-                        <button class="board-icon-option" data-icon="🔥">🔥</button>
-                        <button class="board-icon-option" data-icon="✨">✨</button>
-                        <button class="board-icon-option" data-icon="🎉">🎉</button>
-                        <button class="board-icon-option" data-icon="💎">💎</button>
-                        <button class="board-icon-option" data-icon="🏆">🏆</button>
-                        <button class="board-icon-option" data-icon="🔔">🔔</button>
-                        <button class="board-icon-option" data-icon="⚡">⚡</button>
-                        <button class="board-icon-option" data-icon="🌈">🌈</button>
-                        <button class="board-icon-option" data-icon="🌙">🌙</button>
-                        <button class="board-icon-option" data-icon="☀️">☀️</button>
+                        <!-- å¸¸ç”¨ & å·¥ä½œ -->
+                        <button class="board-icon-option active" data-icon="ðŸ“Œ">ðŸ“Œ</button>
+                        <button class="board-icon-option" data-icon="ðŸ’¼">ðŸ’¼</button>
+                        <button class="board-icon-option" data-icon="ðŸ“‹">ðŸ“‹</button>
+                        <button class="board-icon-option" data-icon="ðŸ“">ðŸ“</button>
+                        <button class="board-icon-option" data-icon="ðŸ“‚">ðŸ“‚</button>
+                        <button class="board-icon-option" data-icon="ðŸ’¡">ðŸ’¡</button>
+                        <button class="board-icon-option" data-icon="ðŸŽ¯">ðŸŽ¯</button>
+                        <button class="board-icon-option" data-icon="ðŸ“Š">ðŸ“Š</button>
+                        <button class="board-icon-option" data-icon="ðŸ’°">ðŸ’°</button>
+                        <button class="board-icon-option" data-icon="ðŸ¦">ðŸ¦</button>
+                        <!-- å­¸ç¿’ & æ•™è‚² -->
+                        <button class="board-icon-option" data-icon="ðŸŽ“">ðŸŽ“</button>
+                        <button class="board-icon-option" data-icon="ðŸ“š">ðŸ“š</button>
+                        <button class="board-icon-option" data-icon="âœï¸">âœï¸</button>
+                        <button class="board-icon-option" data-icon="ðŸ”¬">ðŸ”¬</button>
+                        <button class="board-icon-option" data-icon="ðŸ§ª">ðŸ§ª</button>
+                        <button class="board-icon-option" data-icon="ðŸ§ ">ðŸ§ </button>
+                        <button class="board-icon-option" data-icon="ðŸ’»">ðŸ’»</button>
+                        <button class="board-icon-option" data-icon="ðŸ“">ðŸ“</button>
+                        <!-- ç”Ÿæ´» & å®¶åº­ -->
+                        <button class="board-icon-option" data-icon="ðŸ ">ðŸ </button>
+                        <button class="board-icon-option" data-icon="ðŸ›’">ðŸ›’</button>
+                        <button class="board-icon-option" data-icon="ðŸ§¹">ðŸ§¹</button>
+                        <button class="board-icon-option" data-icon="ðŸ›‹ï¸">ðŸ›‹ï¸</button>
+                        <button class="board-icon-option" data-icon="ðŸ‘¨â€ðŸ‘©â€ðŸ‘§â€ðŸ‘¦">ðŸ‘¨â€ðŸ‘©â€ðŸ‘§â€ðŸ‘¦</button>
+                        <button class="board-icon-option" data-icon="ðŸ‘¶">ðŸ‘¶</button>
+                        <button class="board-icon-option" data-icon="ðŸ¾">ðŸ¾</button>
+                        <button class="board-icon-option" data-icon="ðŸŒ±">ðŸŒ±</button>
+                        <!-- å¥åº· & é‹å‹• -->
+                        <button class="board-icon-option" data-icon="ðŸƒ">ðŸƒ</button>
+                        <button class="board-icon-option" data-icon="ðŸ’ª">ðŸ’ª</button>
+                        <button class="board-icon-option" data-icon="ðŸ§˜">ðŸ§˜</button>
+                        <button class="board-icon-option" data-icon="ðŸ‹ï¸">ðŸ‹ï¸</button>
+                        <button class="board-icon-option" data-icon="âš½">âš½</button>
+                        <button class="board-icon-option" data-icon="ðŸ€">ðŸ€</button>
+                        <button class="board-icon-option" data-icon="ðŸŽ¾">ðŸŽ¾</button>
+                        <button class="board-icon-option" data-icon="ðŸŠ">ðŸŠ</button>
+                        <!-- èˆˆè¶£ & å¨›æ¨‚ -->
+                        <button class="board-icon-option" data-icon="ðŸŽ¨">ðŸŽ¨</button>
+                        <button class="board-icon-option" data-icon="ðŸŽµ">ðŸŽµ</button>
+                        <button class="board-icon-option" data-icon="ðŸŽ®">ðŸŽ®</button>
+                        <button class="board-icon-option" data-icon="ðŸŽ¬">ðŸŽ¬</button>
+                        <button class="board-icon-option" data-icon="ðŸ“·">ðŸ“·</button>
+                        <button class="board-icon-option" data-icon="ðŸŽ¸">ðŸŽ¸</button>
+                        <button class="board-icon-option" data-icon="ðŸŽ¤">ðŸŽ¤</button>
+                        <button class="board-icon-option" data-icon="ðŸ“º">ðŸ“º</button>
+                        <!-- é£Ÿç‰© & é£²å“ -->
+                        <button class="board-icon-option" data-icon="ðŸ³">ðŸ³</button>
+                        <button class="board-icon-option" data-icon="ðŸ•">ðŸ•</button>
+                        <button class="board-icon-option" data-icon="ðŸœ">ðŸœ</button>
+                        <button class="board-icon-option" data-icon="â˜•">â˜•</button>
+                        <button class="board-icon-option" data-icon="ðŸ°">ðŸ°</button>
+                        <button class="board-icon-option" data-icon="ðŸº">ðŸº</button>
+                        <!-- æ—…è¡Œ & äº¤é€š -->
+                        <button class="board-icon-option" data-icon="âœˆï¸">âœˆï¸</button>
+                        <button class="board-icon-option" data-icon="ðŸš—">ðŸš—</button>
+                        <button class="board-icon-option" data-icon="ðŸ—ºï¸">ðŸ—ºï¸</button>
+                        <button class="board-icon-option" data-icon="ðŸ–ï¸">ðŸ–ï¸</button>
+                        <button class="board-icon-option" data-icon="ðŸ”ï¸">ðŸ”ï¸</button>
+                        <button class="board-icon-option" data-icon="ðŸŒ">ðŸŒ</button>
+                        <!-- æƒ…æ„Ÿ & ç¬¦è™Ÿ -->
+                        <button class="board-icon-option" data-icon="â¤ï¸">â¤ï¸</button>
+                        <button class="board-icon-option" data-icon="â­">â­</button>
+                        <button class="board-icon-option" data-icon="ðŸ”¥">ðŸ”¥</button>
+                        <button class="board-icon-option" data-icon="âœ¨">âœ¨</button>
+                        <button class="board-icon-option" data-icon="ðŸŽ‰">ðŸŽ‰</button>
+                        <button class="board-icon-option" data-icon="ðŸ’Ž">ðŸ’Ž</button>
+                        <button class="board-icon-option" data-icon="ðŸ†">ðŸ†</button>
+                        <button class="board-icon-option" data-icon="ðŸ””">ðŸ””</button>
+                        <button class="board-icon-option" data-icon="âš¡">âš¡</button>
+                        <button class="board-icon-option" data-icon="ðŸŒˆ">ðŸŒˆ</button>
+                        <button class="board-icon-option" data-icon="ðŸŒ™">ðŸŒ™</button>
+                        <button class="board-icon-option" data-icon="â˜€ï¸">â˜€ï¸</button>
                     </div>
                 </div>
                 <div class="account-section">
-                    <label>主題色</label>
+                    <label>ä¸»é¡Œè‰²</label>
                     <div class="board-color-picker" id="board-color-picker">
                         <button class="board-color-option active" data-color="#4A90D9" style="background:#4A90D9"></button>
                         <button class="board-color-option" data-color="#e74c3c" style="background:#e74c3c"></button>
@@ -614,24 +614,24 @@
                 </div>
                 <div class="account-modal-actions">
                     <button id="btn-save-board" class="btn-save-settings">
-                        <i class="fa-solid fa-check"></i> 確認
+                        <i class="fa-solid fa-check"></i> ç¢ºèª
                     </button>
                     <button id="btn-delete-board" class="btn-reset-settings" style="display:none;color:var(--danger);border-color:var(--danger)">
-                        <i class="fa-solid fa-trash-can"></i> 刪除白板
+                        <i class="fa-solid fa-trash-can"></i> åˆªé™¤ç™½æ¿
                     </button>
                 </div>
             </div>
         </div>
         
-        <!-- ===== 圖片放大燈箱 Lightbox ===== -->
+        <!-- ===== åœ–ç‰‡æ”¾å¤§ç‡ˆç®± Lightbox ===== -->
         <div id="lightbox-overlay" class="lightbox-overlay hidden">
-            <button id="btn-close-lightbox" class="btn-close-lightbox" title="關閉">
+            <button id="btn-close-lightbox" class="btn-close-lightbox" title="é—œé–‰">
                 <i class="fa-solid fa-xmark"></i>
             </button>
             <img id="lightbox-image" class="lightbox-image" src="" alt="">
-            <!-- 燈箱專用右鍵選單 -->
+            <!-- ç‡ˆç®±å°ˆç”¨å³éµé¸å–® -->
             <div id="lightbox-context-menu" class="lightbox-context-menu hidden">
-                <button id="btn-copy-lightbox-image"><i class="fa-solid fa-copy"></i> 複製圖片</button>
+                <button id="btn-copy-lightbox-image"><i class="fa-solid fa-copy"></i> è¤‡è£½åœ–ç‰‡</button>
             </div>
         </div>
     </div>
@@ -643,29 +643,30 @@
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-storage-compat.js"></script>
 
     <!-- App Scripts -->
-    <script src="js/firebase-config.js?v=2.7.32"></script>
-    <script src="js/admin_access.js?v=2.7.32"></script>
-    <script src="js/layer_manager.js?v=2.7.32"></script>
-    <script src="js/yjs_sync.js?v=2.7.32"></script>
-    <script src="js/board.model.js?v=2.7.32"></script>
-    <script src="js/auth.js?v=2.7.32"></script>
-    <script src="js/drag.js?v=2.7.32"></script>
-    <script src="js/sound.js?v=2.7.32"></script>
-    <script src="js/settings_v2.js?v=2.7.32"></script>
-    <script src="js/ai.js?v=2.7.32"></script>
-    <script src="js/alarm.js?v=2.7.32"></script>
-    <script src="js/note.js?v=2.7.32"></script>
-    <script src="js/group.js?v=2.7.32"></script>
-    <script src="js/deal_notifier.js?v=2.7.32"></script>
-    <script src="js/stock_alert.js?v=2.7.32"></script>
-    <script src="js/link_preview.js?v=2.7.32"></script>
-    <script src="js/board_v2.js?v=2.7.32"></script>
-    <script src="js/stamp_v2.js?v=2.7.32"></script>
-    <script src="js/connect.js?v=2.7.32"></script>
-    <script src="js/changelog.js?v=2.7.32"></script>
+    <script src="js/firebase-config.js?v=2.7.33"></script>
+    <script src="js/admin_access.js?v=2.7.33"></script>
+    <script src="js/layer_manager.js?v=2.7.33"></script>
+    <script src="js/yjs_sync.js?v=2.7.33"></script>
+    <script src="js/board.model.js?v=2.7.33"></script>
+    <script src="js/auth.js?v=2.7.33"></script>
+    <script src="js/drag.js?v=2.7.33"></script>
+    <script src="js/sound.js?v=2.7.33"></script>
+    <script src="js/settings_v2.js?v=2.7.33"></script>
+    <script src="js/ai.js?v=2.7.33"></script>
+    <script src="js/alarm.js?v=2.7.33"></script>
+    <script src="js/note.js?v=2.7.33"></script>
+    <script src="js/group.js?v=2.7.33"></script>
+    <script src="js/deal_notifier.js?v=2.7.33"></script>
+    <script src="js/stock_alert.js?v=2.7.33"></script>
+    <script src="js/link_preview.js?v=2.7.33"></script>
+    <script src="js/board_v2.js?v=2.7.33"></script>
+    <script src="js/stamp_v2.js?v=2.7.33"></script>
+    <script src="js/connect.js?v=2.7.33"></script>
+    <script src="js/changelog.js?v=2.7.33"></script>
     <script>
-        // DOM 解析完畢
-        if (window.updateLoader) window.updateLoader(10, '載入核心腳本...');
+        // DOM è§£æžå®Œç•¢
+        if (window.updateLoader) window.updateLoader(10, 'è¼‰å…¥æ ¸å¿ƒè…³æœ¬...');
     </script>
 </body>
 </html>
+
