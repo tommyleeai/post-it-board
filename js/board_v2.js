@@ -88,6 +88,7 @@ PostIt.Board = (function () {
             if (window.updateLoader) window.updateLoader(70, '連接即時協作引擎...');
             PostIt.Note.subscribe(renderNotes, renderOnlineUsers);
             initCloudStorageIndicator();
+            if (typeof PostIt.RobotaxiCard !== 'undefined') PostIt.RobotaxiCard.init();
 
             // 啟提圖釘連線系統
             if (typeof PostIt.Connect !== 'undefined') PostIt.Connect.start();
@@ -131,6 +132,13 @@ PostIt.Board = (function () {
             }
             await PostIt.Note.create();
         });
+
+        const robotaxiButton = document.getElementById('btn-robotaxi-card');
+        if (robotaxiButton) {
+            robotaxiButton.addEventListener('click', () => {
+                if (typeof PostIt.RobotaxiCard !== 'undefined') PostIt.RobotaxiCard.createCard();
+            });
+        }
 
         // 設定面板關閉
         document.getElementById('btn-close-settings').addEventListener('click', closeSettings);
@@ -790,7 +798,7 @@ PostIt.Board = (function () {
         el.style.top = y + 'px';
 
         // 旋轉 (股票卡片強制為 0，不可歪斜)
-        const rotation = (note.type === 'stock_card') ? 0 : (note.rotation || 0);
+        const rotation = (note.type === 'stock_card' || note.type === 'robotaxi_card') ? 0 : (note.rotation || 0);
         el.style.setProperty('--note-rotation', rotation + 'deg');
         el.style.transform = `rotate(${rotation}deg)`;
 
@@ -818,6 +826,10 @@ PostIt.Board = (function () {
         // 15% 機率翹起
         if (Math.random() < 0.15) tape.classList.add('tape-peeling');
         el.appendChild(tape);
+
+        if (note.type === 'robotaxi_card') {
+            el.classList.add('robotaxi-card-note');
+        }
 
         if (note.type === 'super_deal') {
             el.classList.add('super-deal-note');
@@ -1033,7 +1045,7 @@ PostIt.Board = (function () {
             }
 
             // 股票卡片禁止單擊進入編輯模式（避免破壞卡片佈局，需透過 ✏️ 按鈕編輯）
-            if (note.type === 'stock_card') {
+            if (note.type === 'stock_card' || note.type === 'robotaxi_card') {
                 return;
             }
 
@@ -1062,6 +1074,7 @@ PostIt.Board = (function () {
 
     // ======== 更新貼紙 DOM ========
     function updateNoteElement(el, note) {
+        el.classList.toggle('robotaxi-card-note', note.type === 'robotaxi_card');
         // 顏色
         el.style.backgroundColor = 'transparent';
         el.style.setProperty('--note-bg-color', note.color || '#FFF176');
@@ -1624,6 +1637,11 @@ PostIt.Board = (function () {
         }
 
         switch (note.type) {
+            case 'robotaxi_card':
+                return typeof PostIt.RobotaxiCard !== 'undefined'
+                    ? PostIt.RobotaxiCard.render(note)
+                    : '<div class="robotaxi-card-shell"><div class="robotaxi-card-title">Robotaxi Active</div><div class="robotaxi-card-number">--</div></div>';
+
             case 'stock_card':
                 // 從 cache 或 note 取出資料 (預設顯示載入中或基礎代碼)
                 const sd = note.stockCardData || {};
