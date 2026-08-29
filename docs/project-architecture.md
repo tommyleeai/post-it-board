@@ -1,6 +1,6 @@
 # Post It 智慧白板 — 專案架構
 
-> 目前版本：v2.7.33
+> 目前版本：v2.7.34
 >
 > 正式站：https://post.tommylee.ai
 >
@@ -8,7 +8,7 @@
 >
 > 原始碼：https://github.com/tommyleeai/post-it-board
 >
-> 本文件最後更新：2026-08-16
+> 本文件最後更新：2026-08-28
 
 ## 1. 專案定位
 
@@ -103,6 +103,7 @@ Firebase 使用 compat SDK 10.14.1；Yjs 與 y-indexeddb 由 `esm.sh` 在瀏覽�
 │  ├─ group.js                 卡片群組
 │  ├─ deal_notifier.js         好物雷達
 │  ├─ stock_alert.js           股票報價與價格提醒
+│  ├─ robotaxi_card.js         Robotaxi Active 車隊卡牌與每小時更新
 │  ├─ link_preview.js          網址預覽
 │  ├─ board_v2.js              主控制器及主要 DOM 渲染
 │  ├─ stamp_v2.js              圖章功能

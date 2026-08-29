@@ -6,6 +6,15 @@
 
 
 
+## [2.7.34] - 2026-08-28
+
+### ✨ 新功能 (New Features)
+*   **Robotaxi Active 即時卡牌**：
+    *   新增 Tesla Robotaxi「All cities / Active 30d / Unsupervised」專用卡牌，突出顯示目前 Active 數值與車隊總數。
+    *   直接讀取 Robotaxi Tracker 公開資料，每小時自動更新，並支援手動立即刷新。
+    *   依來源網站規則排除 Bay Area supervised 車隊與已退役車輛，確保數值與原站一致。
+    *   顯示相較上次的增減、洛杉磯檢查時間與資料狀態；更新失敗時保留最後一次成功結果。
+
 
 ## [2.7.33] - 2026-07-04
 
