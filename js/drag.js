@@ -29,6 +29,11 @@ PostIt.Drag = (function () {
         board.addEventListener('pointerdown', onPointerDown, { passive: false });
         document.addEventListener('pointermove', onPointerMove, { passive: false });
         document.addEventListener('pointerup', onPointerUp);
+        document.addEventListener('pointercancel', e => {
+            if (pointerId !== e.pointerId) return;
+            PostIt.Group?.cancelMerge();
+            onPointerUp(e);
+        });
 
         board.addEventListener('touchstart', (e) => {
             touchStartX = e.changedTouches[0].screenX;
@@ -48,7 +53,7 @@ PostIt.Drag = (function () {
 
     function onPointerDown(e) {
         // 右鍵不走拖曳邏輯，讓 contextmenu 事件正常處理
-        if (e.button === 2) return;
+        if (dragTarget || e.button !== 0 || document.body.classList.contains('stamp-mode')) return;
 
         // [行動端防護] 手機瀑布流模式下不允許自由拖曳，以保證預設的上下滑動體驗
         if (window.innerWidth <= 768) return;
@@ -145,7 +150,7 @@ PostIt.Drag = (function () {
     }
 
     function onPointerMove(e) {
-        if (!dragTarget) return;
+        if (!dragTarget || pointerId !== e.pointerId) return;
 
         const dx = e.clientX - startX;
         const dy = e.clientY - startY;
@@ -211,7 +216,7 @@ PostIt.Drag = (function () {
     }
 
     async function onPointerUp(e) {
-        if (!dragTarget) return;
+        if (!dragTarget || pointerId !== e.pointerId) return;
 
         const note = dragTarget;
         const wasDragging = hasMoved;
@@ -237,7 +242,9 @@ PostIt.Drag = (function () {
 
         isDragging = false;
         dragTarget = null;
+        pointerId = null;
         hasMoved = false;
+        if (!note.isConnected) { PostIt.Group?.cancelMerge(); return; }
 
         // 群組合併完成
         if (typeof PostIt.Group !== 'undefined' && PostIt.Group.hasAttached()) {

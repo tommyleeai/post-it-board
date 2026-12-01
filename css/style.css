@@ -1335,7 +1335,7 @@ body.stamp-mode {
 }
 
 /* 蓋章模式：便利貼 hover 提示 */
-.sticky-note.stampable:hover {
+body.stamp-mode .sticky-note:hover {
     filter: drop-shadow(0 0 12px rgba(155, 89, 182, 0.6)) !important;
 }
 

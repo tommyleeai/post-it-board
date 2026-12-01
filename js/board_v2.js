@@ -2221,6 +2221,7 @@ PostIt.Board = (function () {
 
     // ======== 清空白板 DOM ========
     function clearBoard() {
+        PostIt.Stamp?.exitStampMode();
         lastRenderedBoard = null;
         document.querySelectorAll('.sticky-note').forEach(el => el.remove());
         updateNoteCount();

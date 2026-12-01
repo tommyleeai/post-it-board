@@ -31,9 +31,7 @@ PostIt.Stamp = (function () {
             btn.style.setProperty('--item-index', index);
             btn.title = stamp.label;
             if (stamp.imgUrl) {
-                // 強制破解瀏覽器圖片快取
-                const cbUrl = stamp.imgUrl + '?v=' + new Date().getTime();
-                btn.innerHTML = `<span class="stamp-preview has-image"><img src="${cbUrl}" alt="${stamp.label}"></span>`;
+                btn.innerHTML = `<span class="stamp-preview has-image"><img data-src="${stamp.imgUrl}" alt="${stamp.label}"></span>`;
             } else {
                 btn.innerHTML = `<span class="stamp-preview" style="color:${stamp.color};border-color:${stamp.color}">${stamp.label}</span>`;
             }
@@ -45,22 +43,25 @@ PostIt.Stamp = (function () {
             stampMenu.appendChild(btn);
         });
 
-        // 當滑鼠移動到 stamp-wrapper（印章區塊）時才往左展開選單
-        const stampWrapper = fabStamp.closest('.stamp-wrapper');
-        if (stampWrapper) {
-            stampWrapper.addEventListener('mouseenter', () => stampMenu.classList.add('open'));
-            stampWrapper.addEventListener('mouseleave', () => stampMenu.classList.remove('open'));
-        } else {
-            fabStamp.addEventListener('mouseenter', () => stampMenu.classList.add('open'));
-            fabStamp.addEventListener('mouseleave', (e) => {
-                if (!stampMenu.contains(e.relatedTarget)) stampMenu.classList.remove('open');
+        const stampWrapper = fabStamp.closest('.stamp-wrapper') || fabStamp;
+        function loadPreviews() {
+            stampMenu.querySelectorAll('img[data-src]').forEach(img => {
+                img.src = img.dataset.src;
+                img.removeAttribute('data-src');
             });
         }
-
+        stampWrapper.addEventListener('mouseenter', () => {
+            loadPreviews();
+            stampMenu.classList.add('open');
+        });
+        stampWrapper.addEventListener('mouseleave', () => stampMenu.classList.remove('open'));
+        fabStamp.addEventListener('focus', loadPreviews, { once: true });
+        document.getElementById('whiteboard').addEventListener('click', onNoteClick, true);
 
         // 點印章按鈕本身：蓋章模式中再點一次 → 取消
         fabStamp.addEventListener('click', (e) => {
             e.stopPropagation();
+            loadPreviews();
             if (activeStamp) exitStampMode();
         });
 
@@ -89,19 +90,13 @@ PostIt.Stamp = (function () {
         // 更新自訂游標
         if (cursorEl) {
             if (stamp.imgUrl) {
-                const cbUrl = stamp.imgUrl + '?v=' + new Date().getTime();
-                cursorEl.innerHTML = `<div class="stamp-cursor-inner has-image"><img src="${cbUrl}" alt="${stamp.label}"></div>`;
+                cursorEl.innerHTML = `<div class="stamp-cursor-inner has-image"><img src="${stamp.imgUrl}" alt="${stamp.label}"></div>`;
             } else {
                 cursorEl.innerHTML = `<span class="stamp-cursor-inner" style="color:${stamp.color};border-color:${stamp.color};background:${stamp.bg}">${stamp.label}</span>`;
             }
             cursorEl.style.display = 'flex';
         }
 
-        // 讓所有便利貼可被蓋章
-        document.querySelectorAll('.sticky-note').forEach(el => {
-            el.classList.add('stampable');
-            el.addEventListener('click', onNoteClick);
-        });
     }
 
     // -------- 退出蓋章模式 --------
@@ -110,10 +105,6 @@ PostIt.Stamp = (function () {
         document.body.classList.remove('stamp-mode');
         if (cursorEl) cursorEl.style.display = 'none';
 
-        document.querySelectorAll('.sticky-note').forEach(el => {
-            el.classList.remove('stampable');
-            el.removeEventListener('click', onNoteClick);
-        });
     }
 
     // -------- 滑鼠位置追蹤 --------
@@ -126,9 +117,9 @@ PostIt.Stamp = (function () {
     // -------- 點擊便利貼 → 蓋章 --------
     function onNoteClick(e) {
         if (!activeStamp) return;
+        const noteEl = e.target.closest('.sticky-note');
+        if (!noteEl) return;
         e.stopPropagation();
-
-        const noteEl = e.currentTarget;
         applyStamp(noteEl, activeStamp);
     }
 
@@ -143,9 +134,8 @@ PostIt.Stamp = (function () {
         el.className = 'stamp-on-note';
         
         if (stamp.imgUrl) {
-            const cbUrl = stamp.imgUrl + '?v=' + new Date().getTime();
             el.classList.add('has-image');
-            el.innerHTML = `<img src="${cbUrl}" alt="${stamp.label}" decoding="async">`;
+            el.innerHTML = `<img src="${stamp.imgUrl}" alt="${stamp.label}" decoding="async">`;
         } else {
             el.style.color = stamp.color;
             el.style.borderColor = stamp.color;
@@ -178,6 +168,7 @@ PostIt.Stamp = (function () {
             osc.frequency.exponentialRampToValueAtTime(38, ctx.currentTime + 0.14);
             gain.gain.setValueAtTime(0.7, ctx.currentTime);
             gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.2);
+            osc.onended = () => ctx.close().catch(() => {});
             osc.start(ctx.currentTime);
             osc.stop(ctx.currentTime + 0.2);
         } catch (_) { /* 瀏覽器不支援就靜默跳過 */ }
