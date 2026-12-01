@@ -1,6 +1,6 @@
 # Post It 智慧白板 — 專案架構
 
-> 目前版本：v2.7.43
+> 目前版本：v2.7.44
 >
 > 正式站：https://post.tommylee.ai
 >
