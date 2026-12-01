@@ -1,0 +1,88 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+function fixture(count = 1) {
+    const notes = {};
+    const board = new Map();
+    const prices = new Map();
+    const nodes = new Map();
+    const calls = [];
+    const storage = new Map([['stockAlert_apiToken', 'fixture']]);
+    const listeners = {};
+    const timers = new Map();
+    let timerId = 0;
+    let now = Date.parse('2026-12-01T15:00:00Z');
+    class Clock extends Date {
+        constructor(...args) { super(...(args.length ? args : [now])); }
+        static now() { return now; }
+    }
+    function add(id, symbol) {
+        const data = { id, type: 'stock_card', content: symbol, stockCardData: { symbol, name: symbol, prices: [1, 2], currentPrice: 42 } };
+        notes[id] = data;
+        board.set(id, { get: key => data[key], toJSON: () => data });
+        nodes.set(id, { textContent: '$42.00' });
+        prices.set(symbol, 100);
+    }
+    for (let i = 0; i < count; i++) add('n' + i, 'SYM' + i);
+    const PostIt = {
+        Note: {
+            getCache: () => notes, getNote: id => notes[id],
+            stockAlertsFor: note => note.stockAlerts || [],
+            updateNote: (id, updates) => Object.assign(notes[id], updates)
+        },
+        YjsSync: { getNotesMap: () => board }, Board: { showToast() {} }
+    };
+    const document = {
+        visibilityState: 'visible', addEventListener: (key, fn) => { listeners[key] = fn; },
+        querySelector(selector) {
+            const node = nodes.get(selector.match(/data-note-id="([^"]+)"/)?.[1]);
+            return node && { querySelector: sel => sel.endsWith('.price-text') ? node : null };
+        }
+    };
+    const fetch = async url => {
+        const symbols = new URL(url).searchParams.get('symbols').split(',');
+        calls.push(symbols);
+        const quotes = Object.fromEntries(symbols.map(symbol => [symbol, {
+            price: prices.get(symbol), change: 1, changePercent: 1, timestamp: Math.floor(now / 1000)
+        }]));
+        return { ok: symbols.length <= 10, status: symbols.length <= 10 ? 200 : 400, json: async () => ({ quotes }) };
+    };
+    const context = { PostIt, document, Date: Clock, fetch, URLSearchParams, AbortSignal,
+        window: { PostIt, addEventListener: document.addEventListener },
+        console: { log() {}, warn() {}, error() {} },
+        localStorage: { getItem: key => storage.get(key), setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k) },
+        setTimeout: (fn, ms) => { timers.set(++timerId, { fn, due: now + ms }); return timerId; },
+        clearTimeout: id => timers.delete(id), setInterval: () => ++timerId
+    };
+    vm.runInNewContext(fs.readFileSync(require.resolve('../js/stock_alert.js'), 'utf8'), context);
+    async function advance(ms) {
+        const end = now + ms;
+        await new Promise(setImmediate);
+        while (true) {
+            const next = [...timers].sort((a, b) => a[1].due - b[1].due)[0];
+            if (!next || next[1].due > end) break;
+            const [id, task] = next;
+            now = task.due; timers.delete(id); await task.fn(); await new Promise(setImmediate);
+        }
+        now = end;
+    }
+    return { stock: PostIt.StockAlert, notes, prices, nodes, calls, storage, board, context, listeners,
+        add, advance, setTime: t => { now = Date.parse(t); } };
+}
+
+test('polls every ticker in bounded batches and keeps the displayed price on the next board render', async () => {
+    const f = fixture(12);
+    f.notes.n0.stockAlerts = [{ id: 'other', symbol: 'OTHER', status: 'watching', condition: '>=', targetPrice: 999 }];
+    f.prices.set('OTHER', 12);
+    await f.stock.poll();
+    assert.ok(f.calls.every(batch => batch.length <= 10));
+    assert.equal(new Set(f.calls.flat()).size, 13);
+    assert.equal(f.nodes.get('n0').textContent, '$100.00');
+    await f.advance(60000);
+    f.prices.set('SYM0', 109);
+    await f.stock.poll();
+    assert.equal(f.nodes.get('n0').textContent, '$109.00');
+    assert.equal(f.notes.n0.stockCardData.currentPrice, 109);
+});

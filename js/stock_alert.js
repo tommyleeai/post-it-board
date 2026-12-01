@@ -107,34 +107,23 @@ PostIt.StockAlert = (function () {
     }
 
     // --- 收集需要監控的 stockAlert ---
-    function getActiveAlerts() {
-        if (!PostIt.Note || typeof PostIt.Note.getCache !== 'function') return [];
-        const cache = PostIt.Note.getCache();
-        const alerts = [];
-        for (const [id, note] of Object.entries(cache)) {
-            const noteAlerts = PostIt.Note.stockAlertsFor(note);
-            
-            let hasAnyRealAlert = false;
-            noteAlerts.forEach(a => {
-                if (a.status === 'watching' && a.symbol) {
-                    alerts.push({
-                        noteId: id,
-                        alertId: a.id || 'legacy',
-                        ...a
-                    });
-                    hasAnyRealAlert = true;
-                }
-            });
+    function normalizeSymbol(value) {
+        return String(value || '').trim().replace(/^\$/, '').toUpperCase();
+    }
 
-            // 讓沒有設定警報的純股票卡牌也能持續更新報價
-            const pureSymbol = (note.stockCardData && note.stockCardData.symbol) || (note.type === 'stock_card' ? String(note.content).trim().toUpperCase() : null);
-            if (!hasAnyRealAlert && note.type === 'stock_card' && pureSymbol) {
-                alerts.push({ 
-                    noteId: id, 
-                    alertId: 'quote_only',
-                    symbol: pureSymbol
-                    // 無 condition，所以純粹抓報價
-                });
+    function cardSymbol(note) {
+        return note?.type === 'stock_card' ? normalizeSymbol(note.content || note.stockCardData?.symbol) : '';
+    }
+
+    function getActiveAlerts() {
+        const alerts = [];
+        for (const [id, note] of Object.entries(PostIt.Note?.getCache() || {})) {
+            const symbol = cardSymbol(note);
+            if (symbol) alerts.push({ noteId: id, symbol, alertId: 'quote_only' });
+            for (const alert of PostIt.Note.stockAlertsFor(note)) {
+                if (alert.status === 'watching' && alert.symbol) {
+                    alerts.push({ ...alert, noteId: id, alertId: alert.id || 'legacy', symbol: normalizeSymbol(alert.symbol) });
+                }
             }
         }
         return alerts;
@@ -163,9 +152,9 @@ PostIt.StockAlert = (function () {
         }
 
         try {
-            const url = `${API_BASE}/api/stock/batch?symbols=${symbols.join(',')}&token=${encodeURIComponent(token)}`;
+            const url = `${API_BASE}/api/stock/batch?symbols=${encodeURIComponent(symbols.join(','))}&token=${encodeURIComponent(token)}`;
             const resp = await fetch(url, {
-                headers: { 'X-API-Token': token }
+                cache: 'no-store', signal: AbortSignal.timeout(30000)
             });
             if (!resp.ok) {
                 console.error('[StockAlert] API 回應錯誤:', resp.status);
@@ -383,99 +372,55 @@ PostIt.StockAlert = (function () {
     }
 
     // --- 主輪詢邏輯 ---
-    async function poll() {
-        const token = getApiToken();
-        const alerts = getActiveAlerts();
-        if (alerts.length === 0) return;
-
-        if (!token) {
-            for (const alert of alerts) {
-                if (PostIt.Note) {
-                    const note = PostIt.Note.getNote(alert.noteId);
-                    if (note && note.type === 'stock_card') {
-                        updateStockCardDOM(alert.noteId, null, undefined, undefined, Date.now(), 'paused');
-                    }
-                }
-            }
-            return;
-        }
-
-        // 收集不重複的 symbol
-        const symbols = [...new Set(alerts.map(a => a.symbol))];
-        const board = PostIt.YjsSync.getNotesMap();
+    async function poll(alerts = getActiveAlerts()) {
         const generation = pollGeneration;
-        const quotesResult = await fetchQuotes(symbols);
-        if (board !== PostIt.YjsSync.getNotesMap() || generation !== pollGeneration) return;
-
-        if (!quotesResult.success) {
-            const errorStatus = quotesResult.error === 'rate_limit' ? 'rate_limit' : 'error';
+        const board = PostIt.YjsSync.getNotesMap();
+        const token = getApiToken();
+        const symbols = [...new Set(alerts.map(a => a.symbol))];
+        let updated = false;
+        for (let i = 0; i < symbols.length; i += 10) {
+            // The provider accepts at most ten distinct symbols in one request.
+            const batch = symbols.slice(i, i + 10);
+            const result = token ? await fetchQuotes(batch) : { data: {}, error: 'no_token' };
+            if (generation !== pollGeneration || board !== PostIt.YjsSync.getNotesMap()) return false;
             for (const alert of alerts) {
-                if (PostIt.Note) {
-                    const note = PostIt.Note.getNote(alert.noteId);
-                    if (note && note.type === 'stock_card') {
-                        updateStockCardDOM(alert.noteId, null, undefined, undefined, Date.now(), errorStatus);
+                if (!batch.includes(alert.symbol)) continue;
+                const note = board?.get(alert.noteId)?.toJSON();
+                if (!note) continue;
+                const quote = result.data[alert.symbol];
+                const price = Number(quote?.price);
+                if (alert.alertId === 'quote_only') {
+                    if (cardSymbol(note) !== alert.symbol) continue;
+                    if (!Number.isFinite(price) || price <= 0) {
+                        const status = result.error === 'no_token' ? 'no_token' : result.error === 'rate_limit' ? 'rate_limit' : 'error';
+                        updateStockCardDOM(alert.noteId, null, undefined, undefined, undefined, status);
+                        continue;
                     }
-                }
-            }
-            return;
-        }
-
-        const quotes = quotesResult.data;
-        for (const alert of alerts) {
-            const quote = quotes[alert.symbol];
-            if (!quote || quote.price == null) {
-                if (PostIt.Note) {
-                    const note = PostIt.Note.getNote(alert.noteId);
-                    if (note && note.type === 'stock_card') {
-                        updateStockCardDOM(alert.noteId, null, undefined, undefined, Date.now(), 'invalid');
+                    const existing = note.stockCardData || {};
+                    const quoteTime = Number(quote.timestamp) * 1000 || 0;
+                    if (quoteTime && quoteTime < (existing.quoteTime || 0)) continue;
+                    const phase = getMarketPhase();
+                    const status = phase === 'market' ? 'live' : phase;
+                    const now = Date.now();
+                    updateStockCardDOM(alert.noteId, price, quote.change, quote.changePercent, now, status);
+                    if (price !== existing.currentPrice || quote.change !== existing.priceChange ||
+                        quote.changePercent !== existing.priceChangePercent || status !== existing.marketStatus ||
+                        now - (existing.lastUpdated || 0) >= 300000) {
+                        PostIt.Note.updateNote(alert.noteId, { stockCardData: {
+                            ...existing, symbol: alert.symbol, currentPrice: price, priceChange: quote.change,
+                            priceChangePercent: quote.changePercent, quoteTime, lastUpdated: now, marketStatus: status
+                        } });
                     }
-                }
-                continue;
-            }
-
-            const currentPrice = Number(quote.price);
-            if (!Number.isFinite(currentPrice)) continue;
-
-            // 如果有 stockCardData，僅更新本地 DOM，不寫入 Yjs
-            if (PostIt.Note) {
-                const note = PostIt.Note.getNote(alert.noteId);
-                if (note && note.type === 'stock_card') {
-                    const pollPhase = getMarketPhase();
-                    const pollMarketStatus = pollPhase === 'market' ? 'live' : pollPhase;
-                    updateStockCardDOM(alert.noteId, currentPrice, quote.change, quote.changePercent, Date.now(), pollMarketStatus);
-
-                    // 節流回寫 Yjs：每 5 分鐘把最新報價存入快取，避免 reload 時顯示太舊的價格
-                    const existingData = note.stockCardData || {};
-                    const lastYjsWrite = existingData._lastYjsSync || 0;
-                    if (Date.now() - lastYjsWrite > 300000) { // 5 分鐘
-                        PostIt.Note.updateNote(alert.noteId, {
-                            stockCardData: {
-                                ...existingData,
-                                currentPrice: currentPrice,
-                                priceChange: quote.change,
-                                priceChangePercent: quote.changePercent,
-                                marketStatus: pollMarketStatus,
-                                lastUpdated: Date.now(),
-                                _lastYjsSync: Date.now()
-                            }
-                        });
-                    }
-                }
-            }
-
-            // 更新卡片上的即時報價 badge (文字便利貼才會加)
-            if (alert.alertId !== 'quote_only') {
-                updatePriceBadge(alert.noteId, alert, currentPrice);
-            }
-
-            // 原有的股價達標檢查 (只有設定了 alert 的才有 condition)
-            if (alert.condition && alert.alertId !== 'quote_only') {
-                // 檢查是否達標（只在狀態變更 triggered 時才寫入 Yjs，避免每分鐘不必要的同步流量）
-                if (checkCondition(alert, currentPrice)) {
-                    triggerStockNotification(alert.noteId, alert, currentPrice);
+                    updated = true;
+                } else if (Number.isFinite(price) && price > 0) {
+                    const active = PostIt.Note.stockAlertsFor(note).find(a => (a.id || 'legacy') === alert.alertId);
+                    if (active?.status !== 'watching' || normalizeSymbol(active.symbol) !== alert.symbol) continue;
+                    if (note.type !== 'stock_card') updatePriceBadge(alert.noteId, active, price);
+                    if (checkCondition(active, price)) triggerStockNotification(alert.noteId, { ...active, alertId: alert.alertId }, price);
                 }
             }
         }
+        return updated;
     }
 
     // --- 股票卡片純 DOM 即時報價更新 (不經過 Yjs 同步) ---
@@ -524,6 +469,7 @@ PostIt.StockAlert = (function () {
                     'rate_limit': 'API 請求頻繁被限制',
                     'error': '連線錯誤',
                     'paused': '暫停監控',
+                    'no_token': '請在設定填入好物報報 API Token',
                     'invalid': '無效的股票代碼'
                 };
                 tooltipEl.textContent = statusMap[marketStatus] || '未知狀態';
