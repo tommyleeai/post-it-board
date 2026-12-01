@@ -1284,12 +1284,12 @@ PostIt.Board = (function () {
             const sd = note.stockCardData || {};
             const front = contentEl.querySelector('.stock-card-front');
             if (isFlipped) return;
-            if (!front || front.dataset.detailsTime !== String(sd.detailsUpdatedAt || 0) ||
-                front.dataset.symbol !== (note.content || sd.symbol)) {
-                const keepHistory = front && front.dataset.symbol === (note.content || sd.symbol) &&
-                    front.querySelector('.stock-history-toggle')?.getAttribute('aria-expanded') === 'true';
+            const symbol = String(note.content || sd.symbol || '').trim();
+            if (!front || front.dataset.symbol !== symbol) {
                 contentEl.innerHTML = renderContentText(note, null, null);
-                if (keepHistory) PostIt.StockCardUI.toggleHistory(contentEl.querySelector('.stock-history-toggle'));
+            } else if (front.dataset.detailsTime !== String(sd.detailsUpdatedAt || 0)) {
+                front.querySelector('.stock-quote-view').innerHTML = renderStockQuoteDetails(sd, symbol);
+                front.dataset.detailsTime = String(sd.detailsUpdatedAt || 0);
             }
             PostIt.StockAlert.syncQuoteView(contentEl.querySelector('.stock-card-front'), note.content || sd.symbol);
 
@@ -1568,6 +1568,110 @@ PostIt.Board = (function () {
         return (alert.condition === '<=' ? '跌破 $' : '漲破 $') + alert.targetPrice + ' 提醒';
     }
 
+    function renderStockQuoteDetails(sd, symbol) {
+        const name = sd.name || '';
+        const currentPrice = Number.isFinite(sd.currentPrice) ? `$${sd.currentPrice.toFixed(2)}` : '--';
+
+        // 計算漲跌
+        const diff = Number(sd.priceChange) || 0;
+        const pct = Number(sd.priceChangePercent) || 0;
+        const isUp = diff >= 0;
+        const trendClass = isUp ? 'up' : 'down';
+        const trendIcon = isUp ? '<i class="fa-solid fa-arrow-trend-up"></i>' : '<i class="fa-solid fa-arrow-trend-down"></i>';
+        const diffStr = diff > 0 ? `+` : ``; // 若小於0已經自帶負號
+        const changeHtml = Number.isFinite(sd.priceChange) && Number.isFinite(sd.priceChangePercent) ?
+            `<div class="stock-card-price-change ${trendClass}">${trendIcon} ${diffStr}$${diff.toFixed(2)} (${diffStr}${pct.toFixed(2)}%)</div>` : '<div class="stock-card-price-change" hidden></div>';
+
+        let statusIndicatorHtml = '';
+        if (typeof PostIt !== 'undefined' && PostIt.StockAlert) {
+            const statusClass = PostIt.StockAlert.getAccessStatus() || sd.marketStatus || 'fetching';
+            const statusText = PostIt.StockAlert.statusLabel(statusClass);
+
+            statusIndicatorHtml = `
+            <div class="market-status-container">
+                <div class="market-status-indicator-wrapper">
+                    <span class="market-status-indicator ${escapeHtml(statusClass)}"></span>
+                    <div class="market-status-tooltip">${statusText}</div>
+                </div>
+                <div class="stock-card-timestamp-icon" data-symbol="${escapeHtml(symbol)}" onclick="if(window.PostIt && PostIt.StockAlert) { PostIt.StockAlert.manualRefresh(this.closest('.sticky-note').dataset.noteId, this.dataset.symbol, this); event.stopPropagation(); }">🕒
+                    <div class="stock-card-timestamp-tooltip">${PostIt.StockAlert.quoteTimes(sd.quoteTime, sd.lastUpdated)}</div>
+                </div>
+            </div>`;
+        }
+
+        // Recommendation Badge
+        let recHtml = '';
+        if (sd.recommendation) {
+            let recIcon = '';
+            if (sd.recommendation.includes('buy')) recIcon = '<i class="fa-solid fa-fire"></i> ';
+            else if (sd.recommendation.includes('sell')) recIcon = '<i class="fa-solid fa-arrow-down"></i> ';
+            else recIcon = '<i class="fa-solid fa-minus"></i> ';
+
+            let recClass = 'hold';
+            if (sd.recommendation.includes('buy')) recClass = 'buy';
+            else if (sd.recommendation.includes('sell')) recClass = 'sell';
+
+            recHtml = `<div class="stock-card-recommendation ${recClass}">${recIcon}${escapeHtml(sd.recommendation)}</div>`;
+        }
+
+        const logoHtml = sd.logo ? `<img src="${escapeHtml(sd.logo)}" class="stock-card-logo" alt="${escapeHtml(symbol)}">` : '';
+
+        return `<div class="stock-card-issuer">${logoHtml}<span class="stock-card-company-name">${escapeHtml(name)}</span></div>
+            <div class="stock-trade-quote">
+                <strong class="stock-trade-price"></strong>
+                <div class="stock-trade-time"></div>
+            </div>
+            <div class="stock-card-price-section">
+                ${recHtml}
+                <div class="stock-card-current-price">
+                    <span class="price-text">${currentPrice}</span>
+                    ${statusIndicatorHtml}
+                </div>
+                ${changeHtml}
+            </div>
+            <div class="stock-card-metrics-grid">
+                <div class="stock-card-metric-item">
+                    <span class="stock-card-metric-label">Market Cap</span>
+                    <span class="stock-card-metric-value">${sd.marketCap ? (sd.marketCap / 1000).toFixed(2) + 'B' : '--'}</span><!-- marketCap 單位：百萬美元（來自 Finnhub API），除以 1000 得到十億(B) -->
+                </div>
+                <div class="stock-card-metric-item">
+                    <span class="stock-card-metric-label">P/E Ratio</span>
+                    <span class="stock-card-metric-value">${Number.isFinite(sd.peRatio) ? sd.peRatio.toFixed(1) : '--'}</span>
+                </div>
+                <div class="stock-card-metric-item">
+                    <span class="stock-card-metric-label">52W High</span>
+                    <span class="stock-card-metric-value">${Number.isFinite(sd.high52) ? '$' + sd.high52.toFixed(2) : '--'}</span>
+                </div>
+                <div class="stock-card-metric-item">
+                    <span class="stock-card-metric-label">52W Low</span>
+                    <span class="stock-card-metric-value">${Number.isFinite(sd.low52) ? '$' + sd.low52.toFixed(2) : '--'}</span>
+                </div>
+            </div>`;
+    }
+
+    function renderStockHistory(ticker) {
+        if (!/^[A-Z0-9][A-Z0-9.-]{0,14}$/.test(ticker)) return '<p class="stock-history-message">請核對股票代碼</p>';
+        const symbol = 'BATS:' + ticker;
+        const options = {
+            symbols: [[ticker, symbol + '|15']], dateRanges: ['5d|15'],
+            width: '100%', height: '100%', chartOnly: true, chartType: 'line',
+            hideDateRanges: true, hideMarketStatus: true, hideSymbolLogo: true,
+            colorTheme: 'light', isTransparent: true, lineColor: '#176553',
+            timezone: 'America/New_York', locale: 'zh_TW',
+            utm_source: location.hostname, utm_medium: 'widget', utm_campaign: 'symbol-overview'
+        };
+        const src = 'https://www.tradingview-widget.com/embed-widget/symbol-overview/?locale=zh_TW#' +
+            encodeURIComponent(JSON.stringify(options));
+        return `<section class="stock-card-history" aria-label="五日股價走勢">
+            <div class="stock-history-caption">
+                <strong>近 5 個交易日 · 15 分線</strong>
+                <a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(symbol)}" target="_blank" rel="noopener noreferrer" onpointerdown="event.stopPropagation()">TradingView ↗</a>
+            </div>
+            <iframe class="stock-history-plot" title="${escapeHtml(ticker)} 近五個交易日股價（美元）" loading="lazy"
+                sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" src="${escapeHtml(src)}"></iframe>
+        </section>`;
+    }
+
     function renderContentText(note, parsedImageUrl, extractedYtUrl) {
         const content = note.content || (note.type === 'stock_card' && note.stockCardData?.symbol);
         if (!content) return '';
@@ -1647,156 +1751,8 @@ PostIt.Board = (function () {
                 // 從 cache 或 note 取出資料 (預設顯示載入中或基礎代碼)
                 const sd = note.stockCardData || {};
                 const symbol = text || sd.symbol || '???';
-                const name = sd.name || '';
-                const currentPrice = Number.isFinite(sd.currentPrice) ? `$${sd.currentPrice.toFixed(2)}` : '--';
-                
-                // 計算漲跌
-                const diff = Number(sd.priceChange) || 0;
-                const pct = Number(sd.priceChangePercent) || 0;
-                const isUp = diff >= 0;
-                const trendClass = isUp ? 'up' : 'down';
-                const trendIcon = isUp ? '<i class="fa-solid fa-arrow-trend-up"></i>' : '<i class="fa-solid fa-arrow-trend-down"></i>';
-                const diffStr = diff > 0 ? `+` : ``; // 若小於0已經自帶負號
-                const changeHtml = Number.isFinite(sd.priceChange) && Number.isFinite(sd.priceChangePercent) ?
-                    `<div class="stock-card-price-change ${trendClass}">${trendIcon} ${diffStr}$${diff.toFixed(2)} (${diffStr}${pct.toFixed(2)}%)</div>` : '<div class="stock-card-price-change" hidden></div>';
-
-                let statusIndicatorHtml = '';
-                if (typeof PostIt !== 'undefined' && PostIt.StockAlert) {
-                    const statusClass = PostIt.StockAlert.getAccessStatus() || sd.marketStatus || 'fetching';
-                    const statusText = PostIt.StockAlert.statusLabel(statusClass);
-
-                    statusIndicatorHtml = `
-                    <div class="market-status-container">
-                        <div class="market-status-indicator-wrapper">
-                            <span class="market-status-indicator ${escapeHtml(statusClass)}"></span>
-                            <div class="market-status-tooltip">${statusText}</div>
-                        </div>
-                        <div class="stock-card-timestamp-icon" data-symbol="${escapeHtml(symbol)}" onclick="if(window.PostIt && PostIt.StockAlert) { PostIt.StockAlert.manualRefresh(this.closest('.sticky-note').dataset.noteId, this.dataset.symbol, this); event.stopPropagation(); }">🕒
-                            <div class="stock-card-timestamp-tooltip">${PostIt.StockAlert.quoteTimes(sd.quoteTime, sd.lastUpdated)}</div>
-                        </div>
-                    </div>`;
-                }
-
-                // Recommendation Badge
-                let recHtml = '';
-                if (sd.recommendation) {
-                    let recIcon = '';
-                    if (sd.recommendation.includes('buy')) recIcon = '<i class="fa-solid fa-fire"></i> ';
-                    else if (sd.recommendation.includes('sell')) recIcon = '<i class="fa-solid fa-arrow-down"></i> ';
-                    else recIcon = '<i class="fa-solid fa-minus"></i> ';
-                    
-                    let recClass = 'hold';
-                    if (sd.recommendation.includes('buy')) recClass = 'buy';
-                    else if (sd.recommendation.includes('sell')) recClass = 'sell';
-                    
-                    recHtml = `<div class="stock-card-recommendation ${recClass}">${recIcon}${escapeHtml(sd.recommendation)}</div>`;
-                }
-
-                // 產生 Sparkline SVG 路徑
-                let svgPath = '';
-                let svgArea = '';
-                if (sd.prices && sd.prices.length > 1) {
-                    const prices = sd.prices;
-                    const min = Math.min(...prices);
-                    const max = Math.max(...prices);
-                    const range = max - min || 1;
-                    const width = 280;
-                    const CHART_HEIGHT = 80;  // 繪圖區高度
-                    const CHART_PADDING = 10; // 上下邊界
-                    const DRAW_HEIGHT = CHART_HEIGHT - CHART_PADDING * 2;
-                    
-                    // 為了美觀，上下留點邊界，讓最高最低點不要貼死
-                    
-                    const step = width / (prices.length - 1);
-                    
-                    let points = [];
-                    prices.forEach((p, i) => {
-                        const x = i * step;
-                        // 價格越大，y越小(越靠近上面)
-                        const normalized = (p - min) / range;
-                        const y = CHART_PADDING + DRAW_HEIGHT - (normalized * DRAW_HEIGHT);
-                        points.push(`${x.toFixed(1)},${y.toFixed(1)}`);
-                    });
-                    
-                    const pathStr = `M${points.join(' L')}`;
-                    svgPath = `<path class="stock-card-sparkline-path" d="${pathStr}"></path>`;
-                    
-                    // Area (封閉路徑，用 inline fill 引用獨立 gradient ID)
-                    const areaStr = `${pathStr} L${width},${CHART_HEIGHT} L0,${CHART_HEIGHT} Z`;
-                    const gradientId = trendClass === 'up' ? `gradient-up-${escapeHtml(note.id)}` : `gradient-down-${escapeHtml(note.id)}`;
-                    svgArea = `<path class="stock-card-sparkline-area" d="${areaStr}" fill="url(#${gradientId})"></path>`;
-                }
-
-                // 取出的最後一個價格位置用來放呼吸燈（使用與 sparkline 相同的常數）
-                let pulseDotTop = '0px';
-                if (sd.prices && sd.prices.length > 0) {
-                    const lastP = sd.prices[sd.prices.length - 1];
-                    const min = Math.min(...sd.prices);
-                    const max = Math.max(...sd.prices);
-                    const range = max - min || 1;
-                    const CHART_PADDING_DOT = 10;
-                    const DRAW_HEIGHT_DOT = 60; // 80 - 10*2
-                    const normalized = (lastP - min) / range;
-                    const y = CHART_PADDING_DOT + DRAW_HEIGHT_DOT - (normalized * DRAW_HEIGHT_DOT);
-                    pulseDotTop = `${y.toFixed(1)}px`;
-                }
-
-                const logoHtml = sd.logo ? `<img src="${escapeHtml(sd.logo)}" class="stock-card-logo" alt="${escapeHtml(symbol)}">` : '';
-
                 const alerts = PostIt.Note.stockAlertsFor(note);
                 const watchingAlerts = alerts.filter(a => a.status === 'watching');
-                
-                const quoteHtml = `<div class="stock-public-quote"></div>
-                        <div class="stock-card-issuer">${logoHtml}<span class="stock-card-company-name">${escapeHtml(name)}</span></div>
-                        <div class="stock-trade-quote">
-                            <strong class="stock-trade-price"></strong>
-                            <div class="stock-trade-time"></div>
-                        </div>
-                        <div class="stock-card-price-section">
-                            ${recHtml}
-                            <div class="stock-card-current-price">
-                                <span class="price-text">${currentPrice}</span>
-                                ${statusIndicatorHtml}
-                            </div>
-                            ${changeHtml}
-                        </div>
-
-                        <div class="stock-card-chart-container" ${svgPath ? '' : 'hidden'}>
-                            <svg class="stock-card-sparkline ${trendClass}" viewBox="0 0 280 80" preserveAspectRatio="none">
-                                <defs>
-                                    <linearGradient id="gradient-up-${escapeHtml(note.id)}" x1="0" y1="0" x2="0" y2="1">
-                                        <stop offset="0%" stop-color="#10b981" stop-opacity="0.3"></stop>
-                                        <stop offset="100%" stop-color="#10b981" stop-opacity="0"></stop>
-                                    </linearGradient>
-                                    <linearGradient id="gradient-down-${escapeHtml(note.id)}" x1="0" y1="0" x2="0" y2="1">
-                                        <stop offset="0%" stop-color="#ef4444" stop-opacity="0.3"></stop>
-                                        <stop offset="100%" stop-color="#ef4444" stop-opacity="0"></stop>
-                                    </linearGradient>
-                                </defs>
-                                ${svgArea}
-                                ${svgPath}
-                            </svg>
-                            <div class="stock-card-pulse-dot" style="top: ${pulseDotTop};"></div>
-                        </div>
-
-                        <div class="stock-card-metrics-grid">
-                            <div class="stock-card-metric-item">
-                                <span class="stock-card-metric-label">Market Cap</span>
-                                <span class="stock-card-metric-value">${sd.marketCap ? (sd.marketCap / 1000).toFixed(2) + 'B' : '--'}</span><!-- marketCap 單位：百萬美元（來自 Finnhub API），除以 1000 得到十億(B) -->
-                            </div>
-                            <div class="stock-card-metric-item">
-                                <span class="stock-card-metric-label">P/E Ratio</span>
-                                <span class="stock-card-metric-value">${Number.isFinite(sd.peRatio) ? sd.peRatio.toFixed(1) : '--'}</span>
-                            </div>
-                            <div class="stock-card-metric-item">
-                                <span class="stock-card-metric-label">52W High</span>
-                                <span class="stock-card-metric-value">${Number.isFinite(sd.high52) ? '$' + sd.high52.toFixed(2) : '--'}</span>
-                            </div>
-                            <div class="stock-card-metric-item">
-                                <span class="stock-card-metric-label">52W Low</span>
-                                <span class="stock-card-metric-value">${Number.isFinite(sd.low52) ? '$' + sd.low52.toFixed(2) : '--'}</span>
-                            </div>
-                        </div>`;
                 const ticker = symbol.trim().replace(/^\$/, '').toUpperCase();
                 const frontHtml = `
                     <div class="stock-card-front" data-symbol="${escapeHtml(symbol)}" data-details-time="${Number(sd.detailsUpdatedAt) || 0}">
@@ -1804,23 +1760,12 @@ PostIt.Board = (function () {
                             <div class="stock-card-symbol">${escapeHtml(symbol)}</div>
                             <span class="stock-market">美股</span>
                         </div>
-                        <div class="stock-card-body">
-                            <div class="stock-quote-view">${quoteHtml}</div>
-                            <section class="stock-card-history" id="stock-history-${escapeHtml(note.id)}" data-ticker="${escapeHtml(ticker)}" aria-label="五日股價走勢" hidden>
-                                <div class="stock-history-caption">
-                                    <strong>近 5 個交易日 · 15 分線</strong>
-                                    <a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent('BATS:' + ticker)}" target="_blank" rel="noopener noreferrer" onpointerdown="event.stopPropagation()">TradingView ↗</a>
-                                </div>
-                                <div class="stock-history-plot"></div>
-                            </section>
-                        </div>
+                        <div class="stock-public-quote"></div>
+                        <div class="stock-quote-view">${renderStockQuoteDetails(sd, symbol)}</div>
+                        ${renderStockHistory(ticker)}
                         <div class="stock-card-alert-wrapper">
                             <button type="button" class="stock-card-alert-action" onclick="PostIt.StockCardUI.openFocusMode(this.closest('.sticky-note').dataset.noteId, event)">
                                 <i class="fa-regular fa-bell" aria-hidden="true"></i><span class="stock-card-alert-label">${escapeHtml(stockAlertLabel(watchingAlerts))}</span>
-                            </button>
-                            <button type="button" class="stock-card-alert-action stock-history-toggle" aria-expanded="false" aria-controls="stock-history-${escapeHtml(note.id)}"
-                                onpointerdown="event.stopPropagation()" onclick="event.stopPropagation(); PostIt.StockCardUI.toggleHistory(this)">
-                                <i class="fa-solid fa-chart-line" aria-hidden="true"></i><span>5 日走勢</span>
                             </button>
                         </div>
                     </div>
@@ -3535,44 +3480,6 @@ document.addEventListener('DOMContentLoaded', () => {
     // ==========================================
     window.PostIt.StockCardUI = {
         _activeNoteId: null,
-
-        toggleHistory(button) {
-            const front = button.closest('.stock-card-front');
-            const history = front.querySelector('.stock-card-history');
-            const plot = history.querySelector('.stock-history-plot');
-            const open = history.hidden;
-            history.hidden = !open;
-            front.querySelector('.stock-quote-view').inert = open;
-            button.setAttribute('aria-expanded', String(open));
-            button.querySelector('span').textContent = open ? '返回報價' : '5 日走勢';
-            if (!open) {
-                plot.replaceChildren();
-                return;
-            }
-
-            const ticker = history.dataset.ticker;
-            if (!/^[A-Z0-9][A-Z0-9.-]{0,14}$/.test(ticker)) {
-                plot.textContent = '請核對股票代碼';
-                return;
-            }
-            const symbol = 'BATS:' + ticker;
-            const options = {
-                symbols: [[ticker, symbol + '|15']], dateRanges: ['5d|15'],
-                width: '100%', height: '100%', chartOnly: true, chartType: 'line',
-                hideDateRanges: true, hideMarketStatus: true, hideSymbolLogo: true,
-                colorTheme: 'light', isTransparent: true, lineColor: '#176553',
-                timezone: 'America/New_York', locale: 'zh_TW',
-                utm_source: location.hostname, utm_medium: 'widget', utm_campaign: 'symbol-overview'
-            };
-            // Load the provider's frame directly, so its scripts run on its own origin.
-            const frame = document.createElement('iframe');
-            frame.title = ticker + ' 近五個交易日股價（美元）';
-            frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
-            frame.referrerPolicy = 'no-referrer';
-            frame.src = 'https://www.tradingview-widget.com/embed-widget/symbol-overview/?locale=zh_TW#' +
-                encodeURIComponent(JSON.stringify(options));
-            plot.replaceChildren(frame);
-        },
 
         openFocusMode(noteId, e) {
             if (e) {

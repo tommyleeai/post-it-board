@@ -4120,61 +4120,6 @@ body.pin-mode {
     background: rgba(239, 68, 68, 0.1);
 }
 
-.stock-card-chart-container {
-    width: 100%;
-    height: 80px;
-    margin: 16px 0;
-    position: relative;
-    z-index: 2;
-}
-
-.stock-card-sparkline {
-    width: 100%;
-    height: 100%;
-    overflow: visible;
-}
-
-.stock-card-sparkline-path {
-    fill: none;
-    stroke-width: 2.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-}
-
-.stock-card-sparkline-area {
-    opacity: 0.1;
-}
-
-.stock-card-sparkline.up .stock-card-sparkline-path { stroke: #10b981; }
-.stock-card-sparkline.up .stock-card-sparkline-area { /* fill 由 inline style 引用獨立 gradient ID */ }
-.stock-card-sparkline.down .stock-card-sparkline-path { stroke: #ef4444; }
-.stock-card-sparkline.down .stock-card-sparkline-area { /* fill 由 inline style 引用獨立 gradient ID */ }
-
-.stock-card-pulse-dot {
-    position: absolute;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    right: -4px;
-    transform: translateY(-50%);
-    z-index: 3;
-}
-
-.stock-card-sparkline.up ~ .stock-card-pulse-dot { background: #10b981; animation: pulse-green 2s infinite; }
-.stock-card-sparkline.down ~ .stock-card-pulse-dot { background: #ef4444; animation: pulse-red 2s infinite; }
-
-@keyframes pulse-green {
-    0% { transform: translateY(-50%) scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
-    70% { transform: translateY(-50%) scale(1); box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
-    100% { transform: translateY(-50%) scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
-}
-
-@keyframes pulse-red {
-    0% { transform: translateY(-50%) scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
-    70% { transform: translateY(-50%) scale(1); box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
-    100% { transform: translateY(-50%) scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
-}
-
 .stock-card-metrics-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -4648,8 +4593,8 @@ body.pin-mode {
     isolation: isolate;
     align-items: center;
     overflow: hidden;
-    min-height: 56px;
-    padding: 9px 17px;
+    min-height: 46px;
+    padding: 6px 17px;
     margin: 0;
     background: linear-gradient(105deg, #173c38, #11312e 72%, #20483f);
     border-bottom: 2px solid #b99d63;
@@ -4678,32 +4623,23 @@ body.pin-mode {
 .stock-card-front .stock-card-price-section, .stock-trade-quote { padding: 9px 17px; margin: 0; }
 .stock-card-front .stock-card-recommendation { position: static; display: inline-flex; margin-bottom: 5px; }
 .stock-card-front .stock-card-metrics-grid { margin: 0 17px 12px; }
-.stock-card-front .stock-card-chart-container { width: auto; margin: 4px 17px 10px; }
 .stock-trade-price { font: 700 36px/1.2 Inter, sans-serif; color: var(--stock-ink); letter-spacing: -.045em; }
 .stock-trade-time, .stock-feed-help, #finnhub-status { font: 13px/1.5 system-ui, sans-serif; }
 .stock-feed-help { margin: 6px 0; }
 .stock-public-quote, .stock-trade-quote { display: none; }
 .uses-public-quote .stock-public-quote, .uses-trade-quote .stock-trade-quote { display: block; }
 .stock-public-quote iframe { display: block; width: 100%; height: 170px; border: 0; background: transparent; }
-.uses-public-quote .stock-card-issuer,
-:is(.uses-public-quote, .uses-trade-quote) .stock-card-price-section,
-.uses-public-quote .stock-card-metrics-grid,
-.uses-public-quote .stock-card-chart-container { display: none; }
-.stock-card-body { position: relative; display: flow-root; min-height: 152px; }
+.uses-public-quote .stock-quote-view, .uses-trade-quote .stock-card-price-section { display: none; }
 .stock-quote-view { display: flow-root; }
-.stock-quote-view[inert] { visibility: hidden; }
-.stock-card-history:not([hidden]) {
-    position: absolute; inset: 0; display: flex; flex-direction: column;
-    padding: 6px 10px 3px; background: var(--stock-paper);
-}
+.stock-card-history { margin: 0 12px; padding: 5px 0 3px; border-top: 1px solid var(--stock-rule); }
+.stock-history-message { margin: 5px 17px; font-size: 12px; }
 .stock-history-caption {
     display: flex; justify-content: space-between; align-items: center;
     gap: 8px; padding: 3px 6px 5px; color: var(--stock-ink);
     font: 12px/1.5 Inter, system-ui, sans-serif;
 }
 .stock-history-caption a { color: #52665b; font-size: 11px; }
-.stock-history-plot { position: relative; flex: 1; min-height: 0; }
-.stock-history-plot iframe { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border: 0; }
+.stock-history-plot { display: block; width: 100%; height: 108px; border: 0; }
 .stock-card-alert-wrapper {
     display: flex;
     align-items: center;
@@ -4719,8 +4655,6 @@ body.pin-mode {
     font: 600 12px/1.3 Inter, system-ui, sans-serif; cursor: pointer;
 }
 .stock-card-alert-action:hover, .stock-card-alert-action:focus-visible { background: #dfe6d8; }
-.stock-history-toggle { flex-shrink: 0; white-space: nowrap; }
-.stock-history-toggle[aria-expanded="true"] { background: #dde9dc; }
 .stock-card-alert-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stock-card-note > .note-timestamp { display: none; }
 .stock-card-note:not(.focus-mode) > :is(.note-edit-trigger, .note-settings-trigger) {
