@@ -6,6 +6,7 @@
 
     let db = null;
     let auth = null;
+    let loadGeneration = 0;
     let allUsersData = []; // [{uid, name, email, photo, notes:[], noteCount, imageCount, lastActive}]
     let sortField = 'notes';
     let sortDir = 'desc';
@@ -30,6 +31,12 @@
         document.getElementById('btn-export-csv').addEventListener('click', exportCSV);
         document.querySelector('.modal-backdrop').addEventListener('click', closeModal);
 
+        document.getElementById('users-tbody').addEventListener('click', event => {
+            const btn = event.target.closest('button[data-uid]');
+            if (btn?.classList.contains('btn-view')) openUserModal(btn.dataset.uid);
+            if (btn?.classList.contains('btn-danger')) deleteAllNotes(btn.dataset.uid);
+        });
+
         // 搜尋
         document.getElementById('search-user').addEventListener('input', renderUsersTable);
 
@@ -53,6 +60,7 @@
             if (user) {
                 await PostIt.AdminAccess.loadAdminEmails(db);
 
+                if (auth.currentUser?.uid !== user.uid) return;
                 if (PostIt.AdminAccess.isAdmin(user.email)) {
                     showAdminApp();
                     loadAllData();
@@ -86,6 +94,9 @@
     }
 
     function showAuthScreen() {
+        loadGeneration++;
+        allUsersData = [];
+        closeModal();
         document.getElementById('auth-screen').classList.remove('hidden');
         document.getElementById('admin-app').classList.add('hidden');
     }
@@ -98,16 +109,17 @@
 
     // ======== 載入所有資料（支援多白板） ========
     async function loadAllData() {
-        allUsersData = [];
-        totalBoardCount = 0;
+        const generation = ++loadGeneration;
+        const loadedUsers = [];
+        let boardCount = 0;
         const tbody = document.getElementById('users-tbody');
         if (tbody) tbody.innerHTML = '<tr><td colspan="8" class="loading-cell"><i class="fa-solid fa-spinner fa-spin"></i> 正在讀取使用者資料...</td></tr>';
 
         try {
-            const usersMap = {};
+            const usersMap = Object.create(null);
             
             // 1. 建立使用者基底資料
-            const usersSnap = await db.collection('users').get();
+            const [usersSnap, boardsSnap] = await Promise.all([db.collection('users').get(), db.collection('boards').get()]);
             usersSnap.forEach(doc => {
                 const data = doc.data();
                 usersMap[doc.id] = {
@@ -127,9 +139,9 @@
             });
 
             // 2. 讀取 V3 根目錄的所有白板 (跨帳號協作版)
-            const boardsSnap = await db.collection('boards').get();
-            totalBoardCount = boardsSnap.size;
+            boardCount = boardsSnap.size;
             for (let i = 0; i < boardsSnap.docs.length; i++) {
+                if (generation !== loadGeneration) return;
                 const boardDoc = boardsSnap.docs[i];
                 const boardData = boardDoc.data();
                 const ownerId = boardData.ownerId;
@@ -150,21 +162,26 @@
                 user.boardCount++;
 
                 // V3 Yjs 同步系統會把最新的時間戳寫在 board 文件的 yjs_updatedAt
-                const boardUpdatedAt = boardData.yjs_updatedAt ? (boardData.yjs_updatedAt.toDate ? boardData.yjs_updatedAt.toDate() : new Date(boardData.yjs_updatedAt)) : null;
+                const boardUpdatedAt = asDate(boardData.yjs_updatedAt);
 
                 user.boardNames.push({ id: boardDoc.id, name: boardData.name || '白板', icon: boardData.icon || '📋', yjsUpdatedAt: boardUpdatedAt });
                 if (boardUpdatedAt && (!user.lastActive || boardUpdatedAt > user.lastActive)) user.lastActive = boardUpdatedAt;
 
-                // 讀取該白板的筆記（V3 遷移後這些文件不再更新，但仍用於統計數量）
-                const boardNotesSnap = await db.collection('boards').doc(boardDoc.id).collection('notes').get();
-                boardNotesSnap.forEach(noteDoc => {
-                    const data = noteDoc.data();
-                    user.notes.push({ id: noteDoc.id, boardId: boardDoc.id, boardName: boardData.name || '白板', ...data, isV3: true });
-                    if (data.type === 'image') user.imageCount++;
-                    if (data.type === 'url') user.urlCount++;
-                    const updatedAt = data.updatedAt ? (data.updatedAt.toDate ? data.updatedAt.toDate() : new Date(data.updatedAt)) : null;
+                let notes;
+                if (boardData.yjs_state) {
+                    const { readNotes } = await import('./board_snapshot.mjs');
+                    notes = readNotes(boardData.yjs_state);
+                } else {
+                    const legacy = await boardDoc.ref.collection('notes').get();
+                    notes = legacy.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+                }
+                for (const note of notes) {
+                    user.notes.push({ ...note, boardId: boardDoc.id, boardName: boardData.name || '白板', isV3: true });
+                    if (note.type === 'image' || note.imageUrl) user.imageCount++;
+                    if (note.type === 'url') user.urlCount++;
+                    const updatedAt = asDate(note.updatedAt);
                     if (updatedAt && (!user.lastActive || updatedAt > user.lastActive)) user.lastActive = updatedAt;
-                });
+                }
             }
 
             // 3. 處理還沒遷移的 V2/V1 舊筆記 (降級相容)
@@ -179,6 +196,7 @@
                     const oldBoardsSnap = await userRef.collection('boards').get();
                     if (!oldBoardsSnap.empty) {
                         user.boardCount = oldBoardsSnap.size;
+                        boardCount += oldBoardsSnap.size;
                         for (const boardDoc of oldBoardsSnap.docs) {
                             const boardData = boardDoc.data();
                             user.boardNames.push({ id: boardDoc.id, name: boardData.name || '舊版白板', icon: boardData.icon || '📋' });
@@ -186,10 +204,10 @@
                             const oldBoardNotesSnap = await userRef.collection('boards').doc(boardDoc.id).collection('notes').get();
                             oldBoardNotesSnap.forEach(noteDoc => {
                                 const data = noteDoc.data();
-                                user.notes.push({ id: noteDoc.id, boardId: boardDoc.id, boardName: boardData.name || '舊版白板', ...data, isV2: true });
+                                user.notes.push({ ...data, id: noteDoc.id, boardId: boardDoc.id, boardName: boardData.name || '舊版白板', isV2: true, isV3: false });
                                 if (data.type === 'image') user.imageCount++;
                                 if (data.type === 'url') user.urlCount++;
-                                const updatedAt = data.updatedAt ? (data.updatedAt.toDate ? data.updatedAt.toDate() : new Date(data.updatedAt)) : null;
+                                const updatedAt = asDate(data.updatedAt);
                                 if (updatedAt && (!user.lastActive || updatedAt > user.lastActive)) user.lastActive = updatedAt;
                             });
                         }
@@ -198,27 +216,31 @@
                         const oldNotesSnap = await userRef.collection('postit_notes').get();
                         oldNotesSnap.forEach(noteDoc => {
                             const data = noteDoc.data();
-                            user.notes.push({ id: noteDoc.id, boardId: 'legacy', boardName: 'V1舊版', ...data, isV1: true });
+                            user.notes.push({ ...data, id: noteDoc.id, boardId: 'legacy', boardName: 'V1舊版', isV1: true, isV2: false, isV3: false });
                             if (data.type === 'image') user.imageCount++;
                             if (data.type === 'url') user.urlCount++;
-                            const updatedAt = data.updatedAt ? (data.updatedAt.toDate ? data.updatedAt.toDate() : new Date(data.updatedAt)) : null;
+                            const updatedAt = asDate(data.updatedAt);
                             if (updatedAt && (!user.lastActive || updatedAt > user.lastActive)) user.lastActive = updatedAt;
                         });
                     }
                 }
                 
                 user.noteCount = user.notes.length;
-                allUsersData.push(user);
+                loadedUsers.push(user);
             }
 
 
+            if (generation !== loadGeneration) return;
+            allUsersData = loadedUsers;
+            totalBoardCount = boardCount;
             renderStats();
             renderUsersTable();
             renderActivityFeed();
 
         } catch (error) {
+            if (generation !== loadGeneration) return;
             console.error('[Admin] 載入資料失敗:', error);
-            if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="loading-cell" style="color:red">載入失敗：${error.message}</td></tr>`;
+            if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="loading-cell" style="color:red">載入失敗：${escapeHtml(error.message)}</td></tr>`;
         }
     }
 
@@ -302,10 +324,10 @@
                 <td><span class="badge" style="background:rgba(155,89,182,0.15);color:#9b59b6">${user.boardCount || 0}</span></td>
                 <td style="color:var(--admin-text-dim);font-size:13px">${user.lastActive ? formatTime(user.lastActive) : '—'}</td>
                 <td>
-                    <button class="btn-view" onclick="AdminApp.openUserModal('${user.uid}')">
+                    <button class="btn-view" data-uid="${escapeHtml(user.uid)}">
                         <i class="fa-solid fa-eye"></i> 查看
                     </button>
-                    <button class="btn-danger" onclick="AdminApp.deleteAllNotes('${user.uid}')" title="刪除所有貼紙">
+                    <button class="btn-danger" data-uid="${escapeHtml(user.uid)}" title="刪除所有貼紙">
                         <i class="fa-solid fa-trash"></i>
                     </button>
                 </td>
@@ -336,7 +358,7 @@
 
             // Note 級別活動（舊版 V1/V2 或遷移前的 V3）
             user.notes.forEach(note => {
-                const t = note.updatedAt ? (note.updatedAt.toDate ? note.updatedAt.toDate() : new Date(note.updatedAt)) : null;
+                const t = asDate(note.updatedAt);
                 if (t) {
                     allActivities.push({
                         type: 'note',
@@ -364,7 +386,7 @@
         feed.innerHTML = recent.map(item => {
             let icon, actionText, preview;
             if (item.type === 'board') {
-                icon = item.boardIcon || '📋';
+                icon = escapeHtml(item.boardIcon || '📋');
                 actionText = `更新了白板「${escapeHtml(item.boardName)}」`;
                 preview = '';
             } else {
@@ -409,22 +431,22 @@
 
         // 渲染貼紙
         const grid = document.getElementById('modal-notes');
-        grid.innerHTML = user.notes.map(note => {
-            const time = note.createdAt ? (note.createdAt.toDate ? note.createdAt.toDate() : new Date(note.createdAt)) : null;
+        grid.innerHTML = user.notes.map((note, index) => {
+            const time = asDate(note.createdAt);
             const typeBadge = note.type === 'image' ? '圖片' : note.type === 'url' ? '連結' : '文字';
 
             let contentHtml = '';
-            if (note.type === 'image' && note.content) {
-                contentHtml = `<img src="${escapeHtml(note.content)}" alt="圖片">`;
-            } else if (note.type === 'url' && note.content) {
+            if (note.imageUrl || (note.type === 'image' && note.content)) {
+                contentHtml = `<img src="${escapeHtml(note.imageUrl || note.content)}" alt="圖片">`;
+            } else if (note.type === 'url' && /^https?:\/\//i.test(note.content)) {
                 contentHtml = `<a href="${escapeHtml(note.content)}" target="_blank">${escapeHtml(note.content)}</a>`;
             } else {
                 contentHtml = escapeHtml(note.content || '').replace(/\n/g, '<br>');
             }
 
             return `
-                <div class="mini-note" style="background:${note.color || '#FFF176'}">
-                    <button class="mini-note-delete" onclick="AdminApp.deleteNote('${user.uid}', '${note.id}', '${note.boardId || ''}', ${note.isV3 || false}, ${note.isV2 || false})" title="刪除">
+                <div class="mini-note" style="background:${CSS.supports('color', note.color) ? escapeHtml(note.color) : '#FFF176'}">
+                    <button class="mini-note-delete" data-index="${index}" title="刪除">
                         <i class="fa-solid fa-trash"></i>
                     </button>
                     <span class="note-type-badge">${typeBadge}</span>
@@ -433,6 +455,13 @@
                 </div>
             `;
         }).join('');
+
+        grid.onclick = event => {
+            const btn = event.target.closest('.mini-note-delete');
+            if (!btn) return;
+            const note = user.notes[Number(btn.dataset.index)];
+            if (note) deleteNote(uid, note.id, note.boardId, note.isV3, note.isV2);
+        };
 
         if (user.notes.length === 0) {
             grid.innerHTML = '<p style="color:var(--admin-text-dim);text-align:center;padding:40px;">此使用者沒有貼紙</p>';
@@ -480,12 +509,26 @@
     }
 
     // ======== 刪除操作（支援多白板路徑） ========
+    async function deleteBoardNotes(uid, boardId, ids) {
+        const ref = db.collection('boards').doc(boardId);
+        const { editNotes } = await import('./board_snapshot.mjs');
+        await editNotes(db, ref, (tx, notes, board) => {
+            if (board.ownerId !== uid) throw new Error('白板擁有者已變更，請重新整理');
+            let changed = false;
+            for (const id of ids) {
+                if (notes.has(id)) { notes.delete(id); changed = true; }
+                tx.delete(ref.collection('notes').doc(id));
+            }
+            return changed;
+        });
+    }
+
     async function deleteNote(uid, noteId, boardId, isV3 = false, isV2 = false) {
         if (!confirm('確定要刪除這張貼紙嗎？')) return;
 
         try {
             if (isV3) {
-                await db.collection('boards').doc(boardId).collection('notes').doc(noteId).delete();
+                await deleteBoardNotes(uid, boardId, [noteId]);
             } else if (isV2) {
                 await db.collection('users').doc(uid).collection('boards').doc(boardId).collection('notes').doc(noteId).delete();
             } else {
@@ -506,15 +549,23 @@
         try {
             // Firestore batch 上限 500 筆，分批處理
             const BATCH_LIMIT = 450;
-            const refs = user.notes.map(note => {
+            const groups = new Map();
+            const refs = [];
+            const userRef = db.collection('users').doc(uid);
+            for (const note of user.notes) {
                 if (note.isV3) {
-                    return db.collection('boards').doc(note.boardId).collection('notes').doc(note.id);
-                } else if (note.isV2) {
-                    return db.collection('users').doc(uid).collection('boards').doc(note.boardId).collection('notes').doc(note.id);
+                    if (!groups.has(note.boardId)) groups.set(note.boardId, []);
+                    groups.get(note.boardId).push(note.id);
                 } else {
-                    return db.collection('users').doc(uid).collection('postit_notes').doc(note.id);
+                    const collection = note.isV2 ? userRef.collection('boards').doc(note.boardId).collection('notes') : userRef.collection('postit_notes');
+                    refs.push(collection.doc(note.id));
                 }
-            });
+            }
+            for (const [boardId, ids] of groups) {
+                for (let i = 0; i < ids.length; i += BATCH_LIMIT) {
+                    await deleteBoardNotes(uid, boardId, ids.slice(i, i + BATCH_LIMIT));
+                }
+            }
 
             for (let i = 0; i < refs.length; i += BATCH_LIMIT) {
                 const batch = db.batch();
@@ -560,7 +611,13 @@
     function escapeHtml(text) {
         const div = document.createElement('div');
         div.textContent = text;
-        return div.innerHTML;
+        return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function asDate(value) {
+        if (value == null) return null;
+        const date = value.toDate ? value.toDate() : new Date(value.seconds != null ? value.seconds * 1000 : value);
+        return Number.isFinite(date.getTime()) ? date : null;
     }
 
     function formatTime(date) {

@@ -19,7 +19,7 @@ export async function editNotes(db, ref, edit, localDoc = null) {
             const cloud = board.data().yjs_state;
             if (cloud) Y.applyUpdate(doc, cloud.toUint8Array());
             if (local) Y.applyUpdate(doc, local);
-            const value = await edit(tx, doc.getMap('notes'));
+            const value = await edit(tx, doc.getMap('notes'), board.data());
             if (!value) return null;
             const bytes = Y.encodeStateAsUpdate(doc);
             if (bytes.byteLength >= 1048576) throw new Error('白板備份超過 1 MB');
