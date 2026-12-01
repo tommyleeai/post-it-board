@@ -4,7 +4,16 @@
   "description": "Post It — 你的數位白板",
   "scripts": {
     "dev": "npx http-server ./ -p 5051 -a localhost -c-1 --cors -o",
-    "deploy": "node scripts/deploy.js"
+    "deploy": "node scripts/deploy.js",
+    "build:sync": "node scripts/build-sync.mjs",
+    "test": "node --test tests/*.test.js"
   },
-  "private": true
+  "private": true,
+  "dependencies": {
+    "y-indexeddb": "9.0.12",
+    "yjs": "13.6.14"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
 }

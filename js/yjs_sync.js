@@ -154,11 +154,9 @@ PostIt.YjsSync = (function () {
     async function loadModules() {
         if (Y) return;
         try {
-            console.log('[Yjs] 正在從 CDN 載入 Yjs 模組...');
-            const yjsMod = await import('https://esm.sh/yjs@13.6.14');
-            Y = yjsMod;
-            const idbMod = await import('https://esm.sh/y-indexeddb@9.0.12?deps=yjs@13.6.14');
-            IndexeddbPersistence = idbMod.IndexeddbPersistence;
+            const runtime = await import('./vendor/sync-13.6.14-9.0.12.mjs');
+            Y = runtime;
+            IndexeddbPersistence = runtime.IndexeddbPersistence;
             console.log('[Yjs] 模組載入完成');
         } catch (e) {
             console.error('[Yjs] 載入模組失敗:', e);
