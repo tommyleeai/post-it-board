@@ -91,24 +91,31 @@
     </div>
 
     <script>
+        function escapeText(value) {
+            return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+
         function addLog(msg) {
             const logBox = document.getElementById('logBox');
-            logBox.innerHTML += `<div>[${new Date().toLocaleTimeString()}] ${msg}</div>`;
+            const line = document.createElement('div');
+            line.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+            logBox.appendChild(line);
             logBox.scrollTop = logBox.scrollHeight;
         }
 
         function renderComments(comments) {
-            return comments.map(c => `
+            return (Array.isArray(comments) ? comments : []).filter(Boolean).map(c => `
                 <div class="comment-item">
-                    <div class="comment-meta"><strong>${c.author}</strong> • ${c.time} • 👍 ${c.votes} 讚</div>
-                    <div class="comment-text">${c.text}</div>
+                    <div class="comment-meta"><strong>${escapeText(c.author)}</strong> • ${escapeText(c.time)} • 👍 ${escapeText(c.votes)} 讚</div>
+                    <div class="comment-text">${escapeText(c.text)}</div>
                 </div>
             `).join('');
         }
 
         function renderAiInsights(ai) {
             if (!ai || ai.error) {
-                return `<div class="insight-box" style="border-left-color: red;">AI 分析生成失敗: ${ai?.error || '無資料'}</div>`;
+                return `<div class="insight-box" style="border-left-color: red;">AI 分析生成失敗: ${escapeText(ai?.error || '無資料')}</div>`;
             }
 
             return `
@@ -121,7 +128,7 @@
                     ${ai.executive_summary ? `
                     <div class="insight-box" style="margin-top: 0; margin-bottom: 30px; font-size: 1.1rem; border-left-color: var(--accent-gold); background: #fffdf5; line-height: 1.8;">
                         <strong style="color: var(--primary-blue); font-size: 1.2rem;">📌 核心摘要 (Executive Summary)</strong><br>
-                        ${ai.executive_summary}
+                        ${escapeText(ai.executive_summary)}
                     </div>` : ''}
 
                     <div class="ai-grid">
@@ -129,9 +136,9 @@
                         <div class="ai-card">
                             <div class="ai-card-title">🎭 情緒與輿論分析</div>
                             <div class="ai-card-body">
-                                <strong>輿論總結:</strong> ${ai.sentiment_analysis?.summary || ''}<br><br>
-                                <strong>極化程度:</strong> ${ai.sentiment_analysis?.polarization || ''}<br><br>
-                                <strong>主要爭議:</strong> ${ai.sentiment_analysis?.main_disputes || ''}
+                                <strong>輿論總結:</strong> ${escapeText(ai.sentiment_analysis?.summary || '')}<br><br>
+                                <strong>極化程度:</strong> ${escapeText(ai.sentiment_analysis?.polarization || '')}<br><br>
+                                <strong>主要爭議:</strong> ${escapeText(ai.sentiment_analysis?.main_disputes || '')}
                             </div>
                         </div>
 
@@ -139,8 +146,8 @@
                         <div class="ai-card">
                             <div class="ai-card-title">🎬 創作者風格與策略</div>
                             <div class="ai-card-body">
-                                <strong>內容包裝:</strong> ${ai.creator_strategy?.style || ''}<br><br>
-                                <strong>社群經營:</strong> ${ai.creator_strategy?.community_management || ''}
+                                <strong>內容包裝:</strong> ${escapeText(ai.creator_strategy?.style || '')}<br><br>
+                                <strong>社群經營:</strong> ${escapeText(ai.creator_strategy?.community_management || '')}
                             </div>
                         </div>
 
@@ -148,8 +155,8 @@
                         <div class="ai-card">
                             <div class="ai-card-title">🚀 爆紅原因拆解</div>
                             <div class="ai-card-body">
-                                <strong>核心吸引力:</strong> ${ai.viral_anatomy?.core_attraction || ''}<br><br>
-                                <strong>傳播路徑:</strong> ${ai.viral_anatomy?.spread_path || ''}
+                                <strong>核心吸引力:</strong> ${escapeText(ai.viral_anatomy?.core_attraction || '')}<br><br>
+                                <strong>傳播路徑:</strong> ${escapeText(ai.viral_anatomy?.spread_path || '')}
                             </div>
                         </div>
 
@@ -157,8 +164,8 @@
                         <div class="ai-card">
                             <div class="ai-card-title">💬 留言區深層分析</div>
                             <div class="ai-card-body">
-                                <strong>同溫層效應:</strong> ${ai.deep_comments?.echo_chamber_effect || ''}<br><br>
-                                <strong>網軍/洗版偵測:</strong> ${ai.deep_comments?.troll_detection || ''}
+                                <strong>同溫層效應:</strong> ${escapeText(ai.deep_comments?.echo_chamber_effect || '')}<br><br>
+                                <strong>網軍/洗版偵測:</strong> ${escapeText(ai.deep_comments?.troll_detection || '')}
                             </div>
                         </div>
 
@@ -166,8 +173,8 @@
                         <div class="ai-card risk-${ai.legal_risk?.risk_level === '高' ? 'high' : (ai.legal_risk?.risk_level === '中' ? 'medium' : 'low')}">
                             <div class="ai-card-title">⚖️ 法律與公關風險預警</div>
                             <div class="ai-card-body">
-                                <strong>綜合風險等級:</strong> <span class="risk-badge">${ai.legal_risk?.risk_level || '未知'}</span><br><br>
-                                <strong>潛在雷區:</strong> ${ai.legal_risk?.potential_issues || ''}
+                                <strong>綜合風險等級:</strong> <span class="risk-badge">${escapeText(ai.legal_risk?.risk_level || '未知')}</span><br><br>
+                                <strong>潛在雷區:</strong> ${escapeText(ai.legal_risk?.potential_issues || '')}
                                 <div style="margin-top: 15px; font-size: 0.75rem; color: #a0aec0; border-top: 1px solid #edf2f7; padding-top: 10px;">*免責聲明：此初步評估由 AI 產生，僅供公關預警與初步篩查參考，不代表專業法律意見或實質裁定。</div>
                             </div>
                         </div>
@@ -176,8 +183,8 @@
                         <div class="ai-card">
                             <div class="ai-card-title">💰 商業變現潛力</div>
                             <div class="ai-card-body">
-                                <strong>粉絲黏著與購買力:</strong> ${ai.commercial_value?.fan_loyalty || ''}<br><br>
-                                <strong>業配導購契合度:</strong> ${ai.commercial_value?.sponsorship_fit || ''}
+                                <strong>粉絲黏著與購買力:</strong> ${escapeText(ai.commercial_value?.fan_loyalty || '')}<br><br>
+                                <strong>業配導購契合度:</strong> ${escapeText(ai.commercial_value?.sponsorship_fit || '')}
                             </div>
                         </div>
                     </div>
@@ -188,27 +195,37 @@
         function renderReport(data) {
             const container = document.getElementById('report-content');
             
-            let topicsHtml = data.topics.map(t => {
-                let parts = t.split(':');
-                return `<li><strong>${parts[0]}:</strong> ${parts[1]}</li>`;
+            const topicsHtml = (Array.isArray(data.topics) ? data.topics : []).map(topic => {
+                const [name, ...detail] = String(topic).split(/[:：]/);
+                return detail.length ? `<li><strong>${escapeText(name)}:</strong> ${escapeText(detail.join(':'))}</li>` : `<li>${escapeText(name)}</li>`;
             }).join('');
+            const number = value => Number.isFinite(Number(value)) && value != null ? Number(value) : null;
+            const format = (value, digits) => {
+                const n = number(value);
+                return n === null ? '—' : digits === undefined ? n.toLocaleString() : n.toFixed(digits);
+            };
+            const chart = (key, alt) => {
+                const value = data.images?.[key];
+                return typeof value === 'string' && /^[a-zA-Z0-9+/=\\s]+$/.test(value)
+                    ? `<img class="chart" src="data:image/png;base64,${value}" alt="${alt}">` : '';
+            };
 
             container.innerHTML = `
                 <div class="kpi-grid">
                     <div class="kpi-card">
-                        <div class="kpi-value">${data.total_comments.toLocaleString()}</div>
+                        <div class="kpi-value">${format(data.total_comments)}</div>
                         <div class="kpi-label">總採樣留言數</div>
                     </div>
                     <div class="kpi-card">
-                        <div class="kpi-value">$${data.total_donations.toLocaleString()}</div>
+                        <div class="kpi-value">$${format(data.total_donations)}</div>
                         <div class="kpi-label">總實質贊助 (NTD)</div>
                     </div>
                     <div class="kpi-card">
-                        <div class="kpi-value">${data.total_hearts}</div>
+                        <div class="kpi-value">${format(data.total_hearts)}</div>
                         <div class="kpi-label">創作者互動 (給心)</div>
                     </div>
                     <div class="kpi-card">
-                        <div class="kpi-value">${Math.round(data.avg_text_len)}</div>
+                        <div class="kpi-value">${format(data.avg_text_len, 0)}</div>
                         <div class="kpi-label">平均發言長度 (字數)</div>
                     </div>
                 </div>
@@ -220,10 +237,10 @@
 
                 <div class="section">
                     <h3>I. 金流與情緒分佈模型 (Donation & Sentiment)</h3>
-                    ${data.images.sentiment_b64 ? `<img class="chart" src="data:image/png;base64,${data.images.sentiment_b64}" alt="Sentiment Distribution" style="margin-bottom: 15px;">` : ''}
+                    ${chart('sentiment_b64', 'Sentiment Distribution')}
                     <div class="insight-box">
                         <strong>情感偏移分析：</strong><br>
-                        贊助者 (Donor) 的平均情緒指標為 <strong>${data.donor_sent_avg.toFixed(2)}</strong>，非贊助者的平均指標為 <strong>${data.non_donor_sent_avg.toFixed(2)}</strong>。
+                        贊助者 (Donor) 的平均情緒指標為 <strong>${format(data.donor_sent_avg, 2)}</strong>，非贊助者的平均指標為 <strong>${format(data.non_donor_sent_avg, 2)}</strong>。
                     </div>
                 </div>
 
@@ -241,7 +258,7 @@
 
                 <div class="section">
                     <h3>IV. 核心輿論字彙與 LDA 分群 (Semantic Keyword Cloud & Topic Modeling)</h3>
-                    ${data.images.wordcloud_b64 ? `<img class="chart" src="data:image/png;base64,${data.images.wordcloud_b64}" alt="Word Cloud" style="margin-bottom: 15px;">` : ''}
+                    ${chart('wordcloud_b64', 'Word Cloud')}
                     <div class="insight-box">
                         <strong>LDA 潛在主題分群 (Topic Modeling)</strong>
                         <ul class="topics" style="margin-top: 10px;">
@@ -252,12 +269,12 @@
 
                 <div class="section">
                     <h3>V. 實體命名攻擊/關注網絡 (Targeted Entities)</h3>
-                    <img class="chart" src="data:image/png;base64,${data.images.entities_b64}" alt="Entities">
+                    ${chart('entities_b64', 'Entities')}
                 </div>
 
                 <div class="section">
                     <h3>VI. 討論熱度與生命週期 (Comment Heat Lifecycle)</h3>
-                    <img class="chart" src="data:image/png;base64,${data.images.hours_b64}" alt="Lifecycle">
+                    ${chart('hours_b64', 'Lifecycle')}
                 </div>
             `;
             container.style.display = 'block';
@@ -276,6 +293,7 @@
             document.getElementById('logBox').innerHTML = '';
             document.getElementById('progressBar').style.width = '0%';
             document.getElementById('progressBar').innerText = '0%';
+            document.getElementById('statusText').style.color = '';
             document.getElementById('statusText').innerText = '正在準備分析...';
             
             addLog(`Connecting to backend stream for: ${url}`);
@@ -284,7 +302,9 @@
             const eventSource = new EventSource(`https://smart.tdeals.cc/api/youtube/analyze/stream?url=${encodeURIComponent(url)}&invite_code=${encodeURIComponent(inviteCode)}`);
 
             eventSource.onmessage = function(event) {
-                const msg = JSON.parse(event.data);
+                let msg;
+                try { msg = JSON.parse(event.data); } catch { fail('收到無法解析的分析資料'); return; }
+                if (!Number.isFinite(msg?.progress)) { fail('分析進度格式錯誤'); return; }
                 
                 if (msg.progress === -1) {
                     addLog("Keep-alive ping received.");
@@ -299,10 +319,8 @@
                 if (msg.progress >= 100) {
                     eventSource.close();
                     document.getElementById('analyzeBtn').disabled = false;
-                    if (msg.data.error) {
-                        addLog(`❌ 錯誤: ${msg.data.error}`);
-                        document.getElementById('statusText').innerText = "發生錯誤";
-                        document.getElementById('statusText').style.color = "red";
+                    if (!msg.data || msg.data.error) {
+                        fail(msg.data?.error || '缺少分析結果');
                     } else {
                         addLog(`✅ 分析完成！正在渲染報告...`);
                         renderReport(msg.data);
@@ -311,11 +329,14 @@
                 }
             };
 
-            eventSource.onerror = function() {
+            function fail(message) {
                 eventSource.close();
                 document.getElementById('analyzeBtn').disabled = false;
-                addLog("❌ 與伺服器連線中斷 (SSE Error)");
-            };
+                document.getElementById('statusText').textContent = message;
+                document.getElementById('statusText').style.color = 'red';
+                addLog('❌ ' + message);
+            }
+            eventSource.onerror = () => fail('與伺服器連線中斷，請重新分析');
         }
     </script>
 </body>

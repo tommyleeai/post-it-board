@@ -11,13 +11,16 @@ PostIt.LinkPreview = {
      * @returns {Promise<Object|null>}
      */
     fetchMetadata: async function(url) {
+        let urlObj;
+        let timeoutId;
         try {
-            const urlObj = new URL(url);
+            urlObj = new URL(url);
+            if (!['http:', 'https:'].includes(urlObj.protocol)) return null;
             const domain = urlObj.hostname;
             
             // 設定一個 timeout 以防長時間等待
             const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 8000);
+            timeoutId = setTimeout(() => controller.abort(), 8000);
 
             // 1. 優先使用 microlink API (專業 Metadata 解析服務，能繞過 Amazon 等多數防爬機制)
             try {
@@ -27,7 +30,6 @@ PostIt.LinkPreview = {
                 if (microResponse.ok) {
                     const json = await microResponse.json();
                     if (json && json.data && (json.data.title || json.data.image || json.data.amazonImage)) {
-                        clearTimeout(timeoutId);
                         const d = json.data;
                         return {
                             url: url,
@@ -46,7 +48,6 @@ PostIt.LinkPreview = {
             // 2. 如果 microlink 失敗，降級使用 api.allorigins.win 作為 CORS Proxy 來獲取原始 HTML
             const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`;
             const response = await fetch(proxyUrl, { signal: controller.signal });
-            clearTimeout(timeoutId);
             
             if (!response.ok) {
                 console.warn('[LinkPreview] Fallback fetch failed:', response.status);
@@ -74,22 +75,9 @@ PostIt.LinkPreview = {
             let description = getMeta('og:description') || getMeta('twitter:description') || getMeta('description') || '';
             let image = getMeta('og:image') || getMeta('twitter:image') || '';
             
-            if (image && image.startsWith('/')) {
-                image = `${urlObj.protocol}//${urlObj.host}${image}`;
-            }
-
-            let favicon = doc.querySelector('link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]')?.getAttribute('href');
-            if (favicon) {
-                if (favicon.startsWith('//')) {
-                    favicon = `${urlObj.protocol}${favicon}`;
-                } else if (favicon.startsWith('/')) {
-                    favicon = `${urlObj.protocol}//${urlObj.host}${favicon}`;
-                } else if (!favicon.startsWith('http')) {
-                    favicon = `${urlObj.protocol}//${urlObj.host}/${favicon}`;
-                }
-            } else {
-                favicon = `https://www.google.com/s2/favicons?domain=${domain}&sz=64`;
-            }
+            if (image) image = new URL(image, urlObj).href;
+            const icon = doc.querySelector('link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]')?.getAttribute('href');
+            const favicon = icon ? new URL(icon, urlObj).href : `https://www.google.com/s2/favicons?domain=${domain}&sz=64`;
 
             if (!title && !description && !image) {
                 return {
@@ -112,6 +100,7 @@ PostIt.LinkPreview = {
             };
 
         } catch (error) {
+            if (!urlObj) return null;
             console.error('[LinkPreview] 擷取 Metadata 發生嚴重錯誤:', error);
             // 發生例外錯誤時也回傳基礎預覽資料
             return {
@@ -122,6 +111,8 @@ PostIt.LinkPreview = {
                 favicon: urlObj ? `https://www.google.com/s2/favicons?domain=${urlObj.hostname}&sz=64` : '',
                 domain: urlObj ? urlObj.hostname : '未知來源'
             };
+        } finally {
+            clearTimeout(timeoutId);
         }
     }
 };
