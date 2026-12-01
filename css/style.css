@@ -4656,6 +4656,10 @@ body.pin-mode {
 }
 .stock-card-alert-action:hover, .stock-card-alert-action:focus-visible { background: #dfe6d8; }
 .stock-card-alert-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stock-alert-auth-hint { display: none; }
+.stock-alert-needs-auth .stock-alert-auth-hint:not([hidden]) { display: inline; }
+.stock-alert-needs-auth .stock-alert-running { display: none; }
+.stock-card-alert-action .stock-alert-auth-hint { flex-shrink: 0; color: #815a16; }
 .stock-card-note > .note-timestamp { display: none; }
 .stock-card-note:not(.focus-mode) > :is(.note-edit-trigger, .note-settings-trigger) {
     bottom: 5px; color: #50665b; opacity: 1; pointer-events: auto;

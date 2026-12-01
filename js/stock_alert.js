@@ -96,6 +96,9 @@ PostIt.StockAlert = (function () {
         if (!token) return 'no_token';
         return token === rejectedToken ? 'auth' : null;
     }
+    function syncAlertAccess() {
+        document.body.classList.toggle('stock-alert-needs-auth', Boolean(getAccessStatus()));
+    }
     function setApiToken(token, verified = false) {
         const trimmed = (token || '').trim();
         if (trimmed === getApiToken() && !(verified && trimmed === rejectedToken)) return;
@@ -105,6 +108,7 @@ PostIt.StockAlert = (function () {
         } else {
             localStorage.setItem(STORAGE_KEY_TOKEN, trimmed);
         }
+        syncAlertAccess();
         cleanup();
         onBoardUpdate();
     }
@@ -234,18 +238,6 @@ PostIt.StockAlert = (function () {
         }
     }
 
-    function showAuthError() {
-        PostIt.Board?.showToast(quoteErrors.auth, 'error', {
-            label: '設定警報授權',
-            onClick() {
-                if (!document.getElementById('account-modal')?.classList.contains('visible')) {
-                    document.getElementById('btn-account-settings')?.click();
-                }
-                document.getElementById('account-external-api-token')?.focus();
-            }
-        }, 12000);
-    }
-
     // Company profiles load independently of live prices and the embedded five-day chart.
     const detailRequests = new Map();
     let detailQueue = Promise.resolve();
@@ -305,9 +297,9 @@ PostIt.StockAlert = (function () {
             updateStockCardDOM(noteId, null, undefined, undefined, undefined, 'fetching');
             const updated = await fetchCardData(noteId, symbol);
             if (board !== PostIt.YjsSync.getNotesMap()) return;
-            if (!updated && getAccessStatus() === 'auth') { showAuthError(); return; }
-            const reason = getApiToken() ? '未取得新報價' : quoteErrors.no_token;
-            PostIt.Board.showToast(updated ? symbol + ' 報價已更新' : reason, updated ? 'success' : 'error');
+            // The card already falls back to its public quote when the alert feed is unavailable.
+            if (!updated && getAccessStatus()) return;
+            PostIt.Board.showToast(updated ? symbol + ' 報價已更新' : '未取得新報價', updated ? 'success' : 'error');
         } finally {
             iconEl?.classList.remove('refreshing');
             if (iconEl) iconEl.style.pointerEvents = '';
@@ -393,7 +385,7 @@ PostIt.StockAlert = (function () {
             if (generation !== pollGeneration || token !== getApiToken() || board !== PostIt.YjsSync.getNotesMap()) return false;
             if (result.error === 'auth' && rejectedToken !== token) {
                 rejectedToken = token;
-                if (hasAlerts) showAuthError();
+                syncAlertAccess();
             } else if (hasAlerts && result.error && result.error !== 'auth' && result.error !== 'no_token') {
                 showErrorOnce(quoteErrors[result.error]);
             }
@@ -619,6 +611,7 @@ PostIt.StockAlert = (function () {
     }
 
     function init() {
+        syncAlertAccess();
         window.addEventListener('message', event => {
             if (event.origin !== 'null' || event.data?.type !== 'stock-quote-height') return;
             const height = event.data.height;
@@ -747,7 +740,7 @@ PostIt.StockAlert = (function () {
             return;
         }
 
-        let html = '';
+        let html = '<p class="stock-alert-auth-hint" role="status">此瀏覽器的到價通知暫停。請到帳號設定驗證好物報報 Token。</p>';
         activeAlerts.forEach(alert => {
             const upClass = alert.condition === '>=' ? 'up' : 'down';
             const condStr = alert.condition === '>=' ? '📈 漲破' : '📉 跌破';

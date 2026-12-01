@@ -35,6 +35,7 @@ function fixture(count = 1) {
         YjsSync: { getNotesMap: () => board }, Board: { showToast() {} }
     };
     const document = {
+        body: { classList: { toggle(name, on) { this[name] = on; } } },
         currentScript: { src: 'https://board.example/js/stock_alert.js?v=test' },
         visibilityState: 'visible', addEventListener: (key, fn) => { listeners[key] = fn; },
         querySelector(selector) {
@@ -194,7 +195,7 @@ test('settings checks the quote endpoint with the candidate credential and requi
     assert.equal((await f.stock.testApiToken(' ')).error, 'no_token');
 });
 
-test('a rejected token pauses automatic requests and validating a replacement restores the card', async () => {
+test('a rejected alert credential pauses monitoring locally without interrupting the board', async () => {
     const f = fixture(12);
     f.notes.n0.stockAlerts = [{ id: 'watch', symbol: 'SYM0', status: 'watching', targetPrice: 999, condition: '>=' }];
     let requests = 0;
@@ -208,8 +209,8 @@ test('a rejected token pauses automatic requests and validating a replacement re
     };
     await f.stock.poll();
     assert.equal(f.stock.getAccessStatus(), 'auth');
-    assert.equal(toasts.length, 1);
-    assert.equal(typeof toasts[0][2].onClick, 'function');
+    assert.equal(toasts.length, 0);
+    assert.equal(f.context.document.body.classList['stock-alert-needs-auth'], true);
     await f.stock.poll();
     assert.equal(requests, 1);
     assert.equal(f.notes.n0.stockCardData.currentPrice, 42);
@@ -217,11 +218,25 @@ test('a rejected token pauses automatic requests and validating a replacement re
     f.stock.setApiToken('replacement');
     await f.advance(0);
     assert.equal(f.stock.getAccessStatus(), null);
+    assert.equal(f.context.document.body.classList['stock-alert-needs-auth'], false);
     assert.equal(f.notes.n0.stockCardData.currentPrice, 100);
     f.stock.setApiToken('');
     await f.advance(0);
     assert.equal(f.stock.getAccessStatus(), 'no_token');
+    assert.equal(f.context.document.body.classList['stock-alert-needs-auth'], true);
     assert.equal(requests, 3);
+});
+
+test('manual price refresh uses the public quote without an alert authorization toast', async () => {
+    const f = fixture();
+    const messages = [];
+    f.context.PostIt.Board.showToast = (...args) => messages.push(args);
+    f.context.fetch = async () => ({ ok: false, status: 401 });
+    await f.stock.manualRefresh('n0', 'SYM0');
+    assert.equal(f.stock.getAccessStatus(), 'auth');
+    f.stock.setApiToken('');
+    await f.stock.manualRefresh('n0', 'SYM0');
+    assert.equal(messages.length, 0);
 });
 
 test('a late rejection from an old credential cannot pause the new one or show a misleading toast', async () => {

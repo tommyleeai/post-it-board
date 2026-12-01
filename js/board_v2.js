@@ -1337,6 +1337,8 @@ PostIt.Board = (function () {
             
             const alertLabel = contentEl.querySelector('.stock-card-alert-label');
             if (alertLabel) alertLabel.textContent = stockAlertLabel(watchingAlerts);
+            const pendingAuth = contentEl.querySelector('.stock-card-alert-action .stock-alert-auth-hint');
+            if (pendingAuth) pendingAuth.hidden = !watchingAlerts.length;
 
             let alertsListHtml = '';
             if (alerts.length > 0) {
@@ -1347,7 +1349,7 @@ PostIt.Board = (function () {
                     let optStr = '';
                     if (a.options?.toast !== false) optStr += '💬';
                     if (a.options?.sound !== false || a.options?.tts !== false) optStr += '🔊';
-                    let statusStr = a.status === 'watching' ? '<span class="sc-alert-badge watching">監控中</span>' : '<span class="sc-alert-badge triggered">已觸發</span>';
+                    const statusStr = stockAlertBadge(a);
                     alertsListHtml += `
                         <div class="sc-alert-item">
                             <div class="sc-alert-info">
@@ -1568,6 +1570,11 @@ PostIt.Board = (function () {
         return (alert.condition === '<=' ? '跌破 $' : '漲破 $') + alert.targetPrice + ' 提醒';
     }
 
+    function stockAlertBadge(alert) {
+        if (alert.status !== 'watching') return '<span class="sc-alert-badge triggered">已觸發</span>';
+        return '<span class="sc-alert-badge watching"><span class="stock-alert-running">監控中</span><span class="stock-alert-auth-hint">待授權</span></span>';
+    }
+
     function renderStockQuoteDetails(sd, symbol) {
         const name = sd.name || '';
         const currentPrice = Number.isFinite(sd.currentPrice) ? `$${sd.currentPrice.toFixed(2)}` : '--';
@@ -1766,6 +1773,7 @@ PostIt.Board = (function () {
                         <div class="stock-card-alert-wrapper">
                             <button type="button" class="stock-card-alert-action" onclick="PostIt.StockCardUI.openFocusMode(this.closest('.sticky-note').dataset.noteId, event)">
                                 <i class="fa-regular fa-bell" aria-hidden="true"></i><span class="stock-card-alert-label">${escapeHtml(stockAlertLabel(watchingAlerts))}</span>
+                                <small class="stock-alert-auth-hint" ${watchingAlerts.length ? '' : 'hidden'}>待授權</small>
                             </button>
                         </div>
                     </div>
@@ -1782,7 +1790,7 @@ PostIt.Board = (function () {
                         if (a.options?.toast !== false) optStr += '💬';
                         if (a.options?.sound !== false || a.options?.tts !== false) optStr += '🔊';
                         
-                        let statusStr = a.status === 'watching' ? '<span class="sc-alert-badge watching">監控中</span>' : '<span class="sc-alert-badge triggered">已觸發</span>';
+                        const statusStr = stockAlertBadge(a);
                         
                         alertsListHtml += `
                             <div class="sc-alert-item">
@@ -1808,7 +1816,7 @@ PostIt.Board = (function () {
                                 <button class="sc-close-btn" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.closeFocusMode()">✕</button>
                             </div>
                             
-                            <small class="sc-alert-feed-hint" hidden>到價通知需要有效的好物報報 Token。</small>
+                            <small class="stock-alert-auth-hint">若要在此瀏覽器接收到價通知，請到帳號設定驗證好物報報 Token。</small>
                             <div class="sc-alerts-list-container">
                                 ${alertsListHtml}
                             </div>
@@ -2551,6 +2559,8 @@ PostIt.Board = (function () {
         let accountDialogVersion = 0;
         const tokenInput = document.getElementById('account-external-api-token');
         const tokenButton = document.getElementById('btn-test-external-token');
+        const tokenStatus = document.getElementById('account-external-token-status');
+        tokenInput.addEventListener('input', () => { tokenStatus.textContent = ''; });
 
         async function checkEnteredToken() {
             const version = accountDialogVersion;
@@ -2562,6 +2572,7 @@ PostIt.Board = (function () {
 
         function openAccountModal() {
             accountDialogVersion++;
+            tokenStatus.textContent = '';
             const settings = PostIt.Settings.getAccountSettings();
 
             // 填充當前值
@@ -2662,14 +2673,15 @@ PostIt.Board = (function () {
                 tokenButton.onclick = async () => {
                     tokenButton.disabled = btnSave.disabled = true;
                     tokenButton.textContent = '查詢報價中…';
+                    tokenStatus.textContent = '';
                     try {
                         const result = await checkEnteredToken();
                         if (!result) return;
                         if (result.success) {
                             PostIt.StockAlert.setApiToken(result.candidate, true);
-                            showToast('到價警報授權成功，已套用好物報報 Token。', 'success');
+                            tokenStatus.textContent = '到價警報已授權。';
                         } else {
-                            showToast(result.msg, 'error', null, 8000);
+                            tokenStatus.textContent = result.msg;
                             tokenInput.focus();
                         }
                     } finally {
@@ -3492,8 +3504,6 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!overlay || !noteEl) return;
 
             this._activeNoteId = noteId;
-            const alertHint = noteEl.querySelector('.sc-alert-feed-hint');
-            if (alertHint) alertHint.hidden = !PostIt.StockAlert.getAccessStatus();
             
             // 1. 顯示遮罩
             overlay.classList.add('active');
@@ -3604,7 +3614,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
             }, 850);
 
-            PostIt.Board.showToast(`📈 已新增監控 ${symbol}，目標 ${condition} $${targetPrice}`, 'success');
+            if (PostIt.StockAlert.getAccessStatus()) {
+                PostIt.Board.showToast(`${symbol} 到價警報已儲存，等待授權。`, 'info');
+            } else {
+                PostIt.Board.showToast(`📈 已新增監控 ${symbol}，目標 ${condition} $${targetPrice}`, 'success');
+            }
             
             if (typeof PostIt.StockAlert !== 'undefined') {
                 PostIt.StockAlert.startPolling();
