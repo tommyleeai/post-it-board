@@ -63,7 +63,7 @@ PostIt.Note = (function () {
         const yNotesMap = typeof PostIt.YjsSync !== 'undefined' ? PostIt.YjsSync.getNotesMap() : null;
         if (!yNotesMap) return null;
 
-        const count = Object.keys(notesCache).length;
+        const count = yNotesMap.size;
         if (count >= MAX_NOTES) {
             PostIt.Board.showToast('已達 50 張貼紙上限！', 'error');
             return null;
@@ -133,10 +133,10 @@ PostIt.Note = (function () {
         const yNote = yNotesMap.get(noteId);
         if (!yNote) return;
 
-        for (const [key, value] of Object.entries(updates)) {
-            yNote.set(key, value);
-        }
-        yNote.set('updatedAt', { seconds: Math.floor(Date.now() / 1000) });
+        yNotesMap.doc.transact(() => {
+            for (const [key, value] of Object.entries(updates)) yNote.set(key, value);
+            yNote.set('updatedAt', { seconds: Math.floor(Date.now() / 1000) });
+        });
     }
     // -------- 更新位置 --------
     // -------- 更新位置 --------
@@ -147,54 +147,55 @@ PostIt.Note = (function () {
         const yNote = yNotesMap.get(noteId);
         if (!yNote) return;
 
-        const mode = PostIt.getDeviceMode();
-        
-        let yLayouts = yNote.get('layouts');
-        if (!yLayouts || !(typeof yLayouts.set === 'function')) {
-            const Y = PostIt.YjsSync.getY();
-            const newLayouts = new Y.Map();
-            
-            // 安全遷移：如果舊的 layouts 是普通物件，將其現有內容深拷貝至新的 Y.Map
-            if (yLayouts && typeof yLayouts === 'object') {
-                for (const [k, v] of Object.entries(yLayouts)) {
-                    if (v && typeof v === 'object') {
-                        const innerMap = new Y.Map();
-                        for (const [mk, mv] of Object.entries(v)) {
-                            innerMap.set(mk, mv);
+        yNotesMap.doc.transact(() => {
+            const mode = PostIt.getDeviceMode();
+
+            let yLayouts = yNote.get('layouts');
+            if (!yLayouts || !(typeof yLayouts.set === 'function')) {
+                const Y = PostIt.YjsSync.getY();
+                const newLayouts = new Y.Map();
+
+                // 安全遷移：如果舊的 layouts 是普通物件，將其現有內容深拷貝至新的 Y.Map
+                if (yLayouts && typeof yLayouts === 'object') {
+                    for (const [k, v] of Object.entries(yLayouts)) {
+                        if (v && typeof v === 'object') {
+                            const innerMap = new Y.Map();
+                            for (const [mk, mv] of Object.entries(v)) {
+                                innerMap.set(mk, mv);
+                            }
+                            newLayouts.set(k, innerMap);
                         }
-                        newLayouts.set(k, innerMap);
                     }
                 }
+
+                yLayouts = newLayouts;
+                yNote.set('layouts', yLayouts);
             }
-            
-            yLayouts = newLayouts;
-            yNote.set('layouts', yLayouts);
-        }
-        
-        let yMode = yLayouts.get(mode);
-        if (!yMode || !yMode.set) {
-            const Y = PostIt.YjsSync.getY();
-            yMode = new Y.Map();
-            yLayouts.set(mode, yMode);
-        }
 
-        // 防禦性寫入：絕對不可將 undefined 或 NaN 寫入 Yjs，否則會導致 toJSON 遺失這些欄位，引發全域座標重置 (0,0) Bug
-        if (typeof x === 'number' && !isNaN(x)) {
-            yMode.set('x', x);
-            yNote.set('x', x);
-        }
-        if (typeof y === 'number' && !isNaN(y)) {
-            yMode.set('y', y);
-            yNote.set('y', y);
-        }
-        
-        if (zIndex !== undefined && zIndex !== null) {
-            yMode.set('zIndex', zIndex);
-            yNote.set('zIndex', zIndex);
-        }
+            let yMode = yLayouts.get(mode);
+            if (!yMode || !yMode.set) {
+                const Y = PostIt.YjsSync.getY();
+                yMode = new Y.Map();
+                yLayouts.set(mode, yMode);
+            }
 
-        yNote.set('updatedAt', { seconds: Math.floor(Date.now() / 1000) });
-        console.log('[DEBUG updatePosition] updated note', noteId, 'x:', x, 'yNote:', yNote.toJSON());
+            // 防禦性寫入：絕對不可將 undefined 或 NaN 寫入 Yjs，否則會導致 toJSON 遺失這些欄位，引發全域座標重置 (0,0) Bug
+            if (Number.isFinite(x)) {
+                yMode.set('x', x);
+                yNote.set('x', x);
+            }
+            if (Number.isFinite(y)) {
+                yMode.set('y', y);
+                yNote.set('y', y);
+            }
+
+            if (Number.isFinite(zIndex)) {
+                yMode.set('zIndex', zIndex);
+                yNote.set('zIndex', zIndex);
+            }
+
+            yNote.set('updatedAt', { seconds: Math.floor(Date.now() / 1000) });
+        });
     }
     // -------- 更新顏色 --------
     // -------- 更新顏色 --------
@@ -858,7 +859,7 @@ PostIt.Note = (function () {
         return db.collection('users').doc(uid).collection('postit_notes');
     }
     function getCache() { return notesCache; }
-    function getCount() { return Object.keys(notesCache).length; }
+    function getCount() { return PostIt.YjsSync.getNotesMap()?.size || 0; }
     function getNote(id) { return notesCache[id] || null; }
     function getActiveNoteId() { return activeNoteId; }
     function setActiveNoteId(id) { activeNoteId = id; }

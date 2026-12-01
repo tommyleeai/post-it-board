@@ -362,7 +362,7 @@ PostIt.Board = (function () {
                         // 若有多張，稍微偏移以免完全重疊
                         const offsetX = Math.min(xPercent + (i * 2), 95);
                         const offsetY = Math.min(yPercent + (i * 2), 95);
-                        const noteId = await PostIt.Note.addNote('', offsetX, offsetY);
+                        const noteId = await PostIt.Note.create('', 'text', null, 'user', { x: offsetX, y: offsetY });
                         if (noteId) {
                             await PostIt.Note.uploadImage(noteId, file);
                         }
@@ -377,7 +377,7 @@ PostIt.Board = (function () {
             if (droppedUrl) {
                 const text = droppedUrl.trim();
                 if (text) {
-                    const noteId = await PostIt.Note.addNote(text, xPercent, yPercent);
+                    const noteId = await PostIt.Note.create(text, PostIt.Note.detectType(text), null, 'user', { x: xPercent, y: yPercent });
                     if (noteId) {
                         // 智慧連結檢測，自動抓取 Microlink 預覽 (與 onBlur 邏輯一致)
                         const ytRegexForPreview = /(?:https?:\/\/)?(?:www\.)?(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})[^\s]*/i;
@@ -695,19 +695,20 @@ PostIt.Board = (function () {
 
     // ======== 渲染貼紙 ========
     let _isFirstRender = true;
+    const pendingRemovals = new WeakMap();
     function renderNotes(notes) {
         if (_isFirstRender) {
             _isFirstRender = false;
             if (window.updateLoader) window.updateLoader(100, '畫面繪製中...');
         }
-        const existingIds = new Set();
+        const remaining = new Map(Array.from(boardEl.querySelectorAll('.sticky-note'), el => [el.dataset.noteId, el]));
         const fragment = document.createDocumentFragment();
         const newElements = [];
 
         // 更新或新增
         Object.values(notes).forEach((note) => {
-            existingIds.add(note.id);
-            let noteEl = document.querySelector(`[data-note-id="${note.id}"]`);
+            let noteEl = remaining.get(note.id);
+            remaining.delete(note.id);
 
             if (!noteEl) {
                 // 新增 DOM 元素
@@ -716,6 +717,11 @@ PostIt.Board = (function () {
                 newElements.push(noteEl);
             } else {
                 // 更新已存在的元素
+                if (pendingRemovals.has(noteEl)) {
+                    clearTimeout(pendingRemovals.get(noteEl));
+                    pendingRemovals.delete(noteEl);
+                    noteEl.classList.remove('leaving');
+                }
                 updateNoteElement(noteEl, note);
             }
         });
@@ -733,11 +739,10 @@ PostIt.Board = (function () {
         }
 
         // 移除不存在的貼紙
-        document.querySelectorAll('.sticky-note').forEach((el) => {
-            if (!existingIds.has(el.dataset.noteId)) {
-                el.classList.add('leaving');
-                setTimeout(() => el.remove(), 300);
-            }
+        remaining.forEach(el => {
+            if (pendingRemovals.has(el)) return;
+            el.classList.add('leaving');
+            pendingRemovals.set(el, setTimeout(() => el.remove(), 300));
         });
 
         // 更新計數
@@ -2222,7 +2227,8 @@ PostIt.Board = (function () {
         toast.className = `toast ${type}`;
         
         const msgSpan = document.createElement('span');
-        msgSpan.innerHTML = String(message).replace(/\n/g, '<br>');
+        msgSpan.textContent = message;
+        msgSpan.style.whiteSpace = 'pre-line';
         toast.appendChild(msgSpan);
 
         // 如果有傳入動作（例如復原）
@@ -2279,7 +2285,7 @@ PostIt.Board = (function () {
     function escapeHtml(text) {
         const div = document.createElement('div');
         div.textContent = text;
-        return div.innerHTML;
+        return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
     function formatTimestamp(ts) {
@@ -2460,8 +2466,8 @@ PostIt.Board = (function () {
             item.title = board.name || '白板';
 
             item.innerHTML = `
-                <span class="sidebar-board-icon">${board.icon || '📋'}</span>
-                <span class="sidebar-board-name">${board.name || '白板'}</span>
+                <span class="sidebar-board-icon">${escapeHtml(board.icon || '📋')}</span>
+                <span class="sidebar-board-name">${escapeHtml(board.name || '白板')}</span>
                 ${isShared ? '<i class="fa-solid fa-user-group board-shared-icon" title="共用白板"></i>' : ''}
                 <div class="online-indicator" style="display: none;" title="有成員在線"></div>
                 <button class="sidebar-board-edit" title="編輯"><i class="fa-solid fa-ellipsis"></i></button>
@@ -3163,14 +3169,14 @@ PostIt.Board = (function () {
                 const dateStr = dateRaw.toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
                 card.innerHTML = `
-                    <div class="archived-content">${noteData.content || ''}</div>
+                    <div class="archived-content">${escapeHtml(noteData.content || '')}</div>
                     <div class="archived-footer">
                         <span class="archived-date">${dateStr}</span>
                         <div class="archived-actions">
-                            <button class="btn-archive-action btn-archive-restore" data-id="${noteData.archiveId}" title="復原至白板">
+                            <button class="btn-archive-action btn-archive-restore" data-id="${escapeHtml(noteData.archiveId)}" title="復原至白板">
                                 <i class="fa-solid fa-rotate-left"></i>
                             </button>
-                            <button class="btn-archive-action btn-archive-delete" data-id="${noteData.archiveId}" title="永久刪除">
+                            <button class="btn-archive-action btn-archive-delete" data-id="${escapeHtml(noteData.archiveId)}" title="永久刪除">
                                 <i class="fa-solid fa-trash-can"></i>
                             </button>
                         </div>

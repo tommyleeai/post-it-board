@@ -16,6 +16,8 @@ PostIt.Connect = (function () {
     let fabPin = null;
     let cursorPos = { x: 0, y: 0 }; // viewport 座標
     let unsubscribeConnections = null;
+    let frame = null;
+    let session = 0;
 
     // -------- 初始化（頁面載入時呼叫）--------
     function init() {
@@ -49,18 +51,19 @@ PostIt.Connect = (function () {
         // 事件委派：在 board 上監聽所有便利貼點擊（包括後來動態新增的）
         boardEl.addEventListener('click', onBoardClick);
 
-        // 啟動渲染迴圈
-        renderLoop();
+
     }
 
     // -------- 登入後呼叫：訂閱 Firestore 連線資料 --------
     function stop() {
+        session++;
         if (unsubscribeConnections) {
             unsubscribeConnections();
             unsubscribeConnections = null;
         }
         pairs = [];
         exitPinMode();
+        requestRender();
     }
 
     function start() {
@@ -120,6 +123,7 @@ PostIt.Connect = (function () {
             playPinSound();
             animatePinDrop(noteEl);
             ensurePreviewLine();
+            requestRender();
         } else {
             // === 第二張 ===
             if (firstNote === noteEl) {
@@ -140,8 +144,9 @@ PostIt.Connect = (function () {
             );
 
             if (!exists) {
-                pairs.push({ id: generateId(), from: fromId, to: toId });
-                saveConnections();
+                const pair = { id: generateId(), from: fromId, to: toId };
+                pairs.push(pair);
+                saveConnection(pair, true);
                 animatePinDrop(noteEl);
                 playPinSound();
             }
@@ -167,7 +172,12 @@ PostIt.Connect = (function () {
     }
 
     // -------- rAF 渲染迴圈：每幀更新所有連線位置 --------
+    function requestRender() {
+        if (svgEl && frame === null) frame = requestAnimationFrame(renderLoop);
+    }
+
     function renderLoop() {
+        frame = null;
         const boardRect = svgEl.getBoundingClientRect();
 
         // 分析需要有「圖釘」的便利貼 IDs
@@ -230,19 +240,12 @@ PostIt.Connect = (function () {
             const from = getNoteCenter(fromEl, boardRect);
             const to   = getNoteCenter(toEl,   boardRect);
 
-            g.querySelector('.conn-hit') ?.setAttribute('x1', from.x);
-            g.querySelector('.conn-hit') ?.setAttribute('y1', from.y);
-            g.querySelector('.conn-hit') ?.setAttribute('x2', to.x);
-            g.querySelector('.conn-hit') ?.setAttribute('y2', to.y);
-            g.querySelector('.conn-line')?.setAttribute('x1', from.x);
-            g.querySelector('.conn-line')?.setAttribute('y1', from.y);
-            g.querySelector('.conn-line')?.setAttribute('x2', to.x);
-            g.querySelector('.conn-line')?.setAttribute('y2', to.y);
-            g.querySelector('.conn-line')?.setAttribute('x1', from.x);
-            g.querySelector('.conn-line')?.setAttribute('y1', from.y);
-            g.querySelector('.conn-line')?.setAttribute('x2', to.x);
-            g.querySelector('.conn-line')?.setAttribute('y2', to.y);
-            // 移除了 SVG 小紅圈的更新，因為已被實體圖片取代
+            for (const line of g.querySelectorAll('line')) {
+                line.setAttribute('x1', from.x);
+                line.setAttribute('y1', from.y);
+                line.setAttribute('x2', to.x);
+                line.setAttribute('y2', to.y);
+            }
         });
 
         // 移除孤兒 group（已從 pairs 移除的）
@@ -259,7 +262,7 @@ PostIt.Connect = (function () {
             previewLineEl.setAttribute('y2', cursorPos.y - boardRect.top);
         }
 
-        requestAnimationFrame(renderLoop);
+        if (pairs.length || firstNote) requestRender();
     }
 
     // -------- 建立連線 SVG group --------
@@ -352,6 +355,7 @@ PostIt.Connect = (function () {
             osc.frequency.exponentialRampToValueAtTime(300, ctx.currentTime + 0.1);
             gain.gain.setValueAtTime(0.25, ctx.currentTime);
             gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.15);
+            osc.onended = () => ctx.close().catch(() => {});
             osc.start(ctx.currentTime);
             osc.stop(ctx.currentTime + 0.15);
         } catch(_) {}
@@ -359,20 +363,23 @@ PostIt.Connect = (function () {
 
     // -------- 刪除連線 --------
     function deleteConnection(connId) {
+        const pair = pairs.find(p => p.id === connId);
+        if (!pair) return;
         pairs = pairs.filter(p => p.id !== connId);
-        saveConnections();
+        saveConnection(pair, false);
+        requestRender();
     }
 
     // -------- Firestore --------
-    function saveConnections() {
+    function saveConnection(pair, add) {
         const uid = PostIt.Auth.getUid();
         if (!uid) return;
         const metaRef = (typeof PostIt.BoardModel !== 'undefined')
             ? PostIt.BoardModel.getActiveMetaRef()
             : PostIt.Firebase.getDb().collection('users').doc(uid).collection('postit_meta');
         metaRef.doc('connections')
-            .set({ pairs })
-            .catch(e => console.error('[Connect] save failed', e));
+            .set({ pairs: add ? firebase.firestore.FieldValue.arrayUnion(pair) : firebase.firestore.FieldValue.arrayRemove(pair) }, { merge: true })
+            .catch(e => { console.error('[Connect] save failed', e); PostIt.Board.showToast('圖釘連線儲存失敗', 'error'); });
     }
 
     function loadConnections() {
@@ -381,9 +388,12 @@ PostIt.Connect = (function () {
         const metaRef = (typeof PostIt.BoardModel !== 'undefined')
             ? PostIt.BoardModel.getActiveMetaRef()
             : PostIt.Firebase.getDb().collection('users').doc(uid).collection('postit_meta');
+        const token = session;
         unsubscribeConnections = metaRef.doc('connections')
             .onSnapshot(doc => {
-                pairs = doc.exists ? (doc.data().pairs || []) : [];
+                if (token !== session) return;
+                pairs = doc.exists && Array.isArray(doc.data().pairs) ? doc.data().pairs : [];
+                requestRender();
             });
     }
 
