@@ -1595,9 +1595,10 @@ PostIt.Board = (function () {
 
     // ======== 渲染不同類型的內容 ========
     function renderContentText(note, parsedImageUrl, extractedYtUrl) {
-        if (!note.content) return '';
+        const content = note.content || (note.type === 'stock_card' && note.stockCardData?.symbol);
+        if (!content) return '';
 
-        let text = String(note.content).trim();
+        let text = String(content).trim();
 
         // 如果已經獨立顯示了圖片或影片，就將其 URL 從內文中剝離，避免重複顯示又醜
         if (parsedImageUrl && !note.imageUrl && text.includes(parsedImageUrl)) {
@@ -1672,7 +1673,7 @@ PostIt.Board = (function () {
                 // 從 cache 或 note 取出資料 (預設顯示載入中或基礎代碼)
                 const sd = note.stockCardData || {};
                 const symbol = text || sd.symbol || '???';
-                const name = sd.name || 'Loading...';
+                const name = sd.name || '';
                 const currentPrice = Number.isFinite(sd.currentPrice) ? `$${sd.currentPrice.toFixed(2)}` : '--';
                 
                 // 計算漲跌
@@ -1808,6 +1809,11 @@ PostIt.Board = (function () {
                 const frontHtml = `
                     <div class="stock-card-front" data-symbol="${escapeHtml(symbol)}" data-details-time="${Number(sd.detailsUpdatedAt) || 0}">
                         <div class="stock-public-quote"></div>
+                        <div class="stock-trade-quote">
+                            <div class="stock-trade-symbol">${escapeHtml(symbol)}</div>
+                            <strong class="stock-trade-price"></strong>
+                            <div class="stock-trade-time"></div>
+                        </div>
                         ${watermarkHtml}
                         ${recHtml}
                         <div class="stock-card-header">
@@ -1906,6 +1912,7 @@ PostIt.Board = (function () {
                                 <button class="sc-close-btn" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.closeFocusMode()">✕</button>
                             </div>
                             
+                            <small class="sc-alert-feed-hint" hidden>到價通知需要有效的好物報報 Token。</small>
                             <div class="sc-alerts-list-container">
                                 ${alertsListHtml}
                             </div>
@@ -2701,6 +2708,8 @@ PostIt.Board = (function () {
                 minimaxKeyInput.value = PostIt.Settings.getMinimaxKey();
             }
 
+            document.getElementById('account-finnhub-key').value = PostIt.StockTrades.key();
+
             // 填充好物報報 API Token
             const externalTokenInput = document.getElementById('account-external-api-token');
             if (externalTokenInput && typeof PostIt.StockAlert !== 'undefined') {
@@ -2761,13 +2770,13 @@ PostIt.Board = (function () {
                         if (!result) return;
                         if (result.success) {
                             PostIt.StockAlert.setApiToken(result.candidate, true);
-                            showToast('股票報價驗證成功，已套用 Token。', 'success');
+                            showToast('到價警報授權成功，已套用好物報報 Token。', 'success');
                         } else {
                             showToast(result.msg, 'error', null, 8000);
                             tokenInput.focus();
                         }
                     } finally {
-                        tokenButton.textContent = '驗證並套用';
+                        tokenButton.textContent = '驗證警報並套用';
                         tokenButton.disabled = btnSave.disabled = false;
                     }
                 };
@@ -2997,23 +3006,9 @@ PostIt.Board = (function () {
         // 儲存
         btnSave.addEventListener('click', async () => {
             btnSave.disabled = tokenButton.disabled = true;
-            let quoteWarning = '';
             try {
-                const candidate = tokenInput.value.trim();
-                if (candidate !== PostIt.StockAlert.getApiToken()) {
-                    if (candidate) {
-                        const result = await checkEnteredToken();
-                        if (!result) return;
-                        if (result.error === 'auth') {
-                            showToast(result.msg, 'error', null, 8000);
-                            tokenInput.focus();
-                            return;
-                        }
-                        // The same token is also used by Deal Radar, independently of quote availability.
-                        if (!result.success) quoteWarning = result.msg;
-                    }
-                    PostIt.StockAlert.setApiToken(candidate);
-                }
+                PostIt.StockAlert.setApiToken(tokenInput.value.trim());
+                PostIt.StockTrades.setKey(document.getElementById('account-finnhub-key').value);
                 // 儲存 AI Key (本地)
                 const aiKeyInput = document.getElementById('account-ai-key');
                 PostIt.Settings.setAiKey(aiKeyInput.value);
@@ -3064,7 +3059,7 @@ PostIt.Board = (function () {
                 
                 // 套用到 UI
                 applyBoardBgImage(bgImageUrl);
-                showToast(quoteWarning ? '設定已儲存。' + quoteWarning : '帳號設定已儲存 ✅', quoteWarning ? 'info' : 'success');
+                showToast('帳號設定已儲存 ✅', 'success');
                 closeAccountModal();
                 // 重新渲染所有貼紙以套用新預設
                 renderNotes(PostIt.Note.getCache());
@@ -3600,6 +3595,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!overlay || !noteEl) return;
 
             this._activeNoteId = noteId;
+            const alertHint = noteEl.querySelector('.sc-alert-feed-hint');
+            if (alertHint) alertHint.hidden = !PostIt.StockAlert.getAccessStatus();
             
             // 1. 顯示遮罩
             overlay.classList.add('active');

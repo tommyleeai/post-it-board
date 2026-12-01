@@ -4643,7 +4643,12 @@ body.pin-mode {
     background: rgba(15, 23, 42, 0.95);
 }
 
-.stock-public-quote { display: none; }
+.stock-public-quote, .stock-trade-quote { display: none; }
+.uses-trade-quote .stock-trade-quote { display: block; padding: 18px 0; }
+.stock-trade-symbol { font-weight: 700; }
+.stock-trade-price { font-size: 2rem; }
+.stock-trade-time, .stock-feed-help, #finnhub-status { font: 13px/1.5 system-ui, sans-serif; }
+.stock-feed-help { margin: 6px 0; }
 .uses-public-quote .stock-public-quote { display: block; }
 .stock-public-quote iframe {
     display: block;
@@ -4653,9 +4658,9 @@ body.pin-mode {
     border: 0;
     border-radius: 10px;
 }
-.uses-public-quote > .stock-card-header,
+:is(.uses-public-quote, .uses-trade-quote) > .stock-card-header,
 .uses-public-quote > .stock-card-recommendation,
-.uses-public-quote > .stock-card-price-section,
+:is(.uses-public-quote, .uses-trade-quote) > .stock-card-price-section,
 .uses-public-quote > .stock-card-metrics-grid,
 .uses-public-quote .stock-card-sparkline,
 .uses-public-quote .stock-card-pulse-dot { display: none; }

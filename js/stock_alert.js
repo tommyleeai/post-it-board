@@ -32,10 +32,19 @@ PostIt.StockAlert = (function () {
         if (!front) return;
         const symbol = normalizeSymbol(ticker);
         const container = front.querySelector('.stock-public-quote');
-        const showPublic = !availableQuotes.has(symbol);
+        const trade = PostIt.StockTrades?.latest(symbol);
+        front.classList.toggle('uses-trade-quote', Boolean(trade));
+        if (trade) {
+            front.querySelector('.stock-trade-price').textContent = '$' + trade.p.toLocaleString('en-US', {
+                minimumFractionDigits: 2, maximumFractionDigits: 4
+            });
+            front.querySelector('.stock-trade-time').textContent =
+                'Finnhub · 成交於 ' + new Date(trade.t).toLocaleTimeString('zh-TW', { hour12: false });
+        }
+        const showPublic = !trade && !availableQuotes.has(symbol);
         front.classList.toggle('uses-public-quote', showPublic);
         if (!showPublic) {
-            container.replaceChildren();
+            if (container.firstChild) container.replaceChildren();
             return;
         }
         if (!/^[A-Z0-9][A-Z0-9.-]{0,14}$/.test(symbol)) {
@@ -66,10 +75,20 @@ PostIt.StockAlert = (function () {
     }
     function setMarketFreq(freq) {
         localStorage.setItem(STORAGE_KEY_FREQ_MARKET, freq);
-        restartPolling();
+        refreshFrequency();
     }
     function setAfterHoursFreq(freq) {
         localStorage.setItem(STORAGE_KEY_FREQ_AFTER, freq);
+        refreshFrequency();
+    }
+    function clearNativeViews() {
+        if (availableQuotes.size) {
+            availableQuotes.clear();
+            for (const front of document.querySelectorAll('.stock-card-front')) syncQuoteView(front, front.dataset.symbol);
+        }
+    }
+    function refreshFrequency() {
+        clearNativeViews();
         restartPolling();
     }
     function getAccessStatus(token = getApiToken()) {
@@ -183,7 +202,7 @@ PostIt.StockAlert = (function () {
 
     const quoteErrors = {
         no_token: '請在白板帳號設定填入好物報報 API Token。',
-        auth: '報價服務未接受這組 Token。請從好物報報「我的帳號 → 我的 Token」複製目前的 Key，再回白板驗證。',
+        auth: '到價警報服務未接受這組好物報報 Token。請從好物報報「我的帳號 → 我的 Token」複製目前的 Key，再回白板驗證。',
         rate_limit: '報價服務已達查詢上限，請稍後再試。',
         server: '報價服務暫時無法供應行情，請稍後再試。',
         http_error: '報價服務回應異常，請稍後再試。',
@@ -216,7 +235,7 @@ PostIt.StockAlert = (function () {
 
     function showAuthError() {
         PostIt.Board?.showToast(quoteErrors.auth, 'error', {
-            label: '設定 Token',
+            label: '設定警報授權',
             onClick() {
                 if (!document.getElementById('account-modal')?.classList.contains('visible')) {
                     document.getElementById('btn-account-settings')?.click();
@@ -403,7 +422,7 @@ PostIt.StockAlert = (function () {
                     const phase = getMarketPhase();
                     const age = Date.now() - quoteTime;
                     const fresh = quoteTime > 0 && age >= -60000 && age <= 300000;
-                    if (fresh || (quoteTime > 0 && phase === 'closed')) availableQuotes.add(alert.symbol);
+                    if (fresh && getCurrentInterval(phase) === 60000) availableQuotes.add(alert.symbol);
                     else availableQuotes.delete(alert.symbol);
                     const status = phase === 'market' ? (fresh ? 'live' : 'stale') : phase;
                     const now = Date.now();
@@ -542,6 +561,7 @@ PostIt.StockAlert = (function () {
             const interval = getCurrentInterval(phase);
             const phaseChanged = phase !== lastPhase;
             lastPhase = phase;
+            if (phaseChanged && interval !== 60000) clearNativeViews();
             try {
                 const readClose = phase === 'closed' && phaseChanged && getAfterHoursFreq() !== 'none';
                 if ((interval && (phaseChanged || Date.now() >= due)) || readClose) {
@@ -584,6 +604,7 @@ PostIt.StockAlert = (function () {
         const key = JSON.stringify(targets.map(a => [a.noteId, a.symbol, a.alertId]));
         if (key === targetsKey) return;
         targetsKey = key;
+        PostIt.StockTrades?.setSymbols(targets.filter(t => t.alertId === 'quote_only').map(t => t.symbol));
         const cards = new Map();
         for (const target of targets) {
             if (target.alertId !== 'quote_only') continue;
@@ -629,6 +650,7 @@ PostIt.StockAlert = (function () {
 
     function cleanup() {
         targetsKey = '';
+        PostIt.StockTrades?.setSymbols([]);
         availableQuotes.clear();
         seenCards.clear();
         detailRequests.clear();

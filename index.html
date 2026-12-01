@@ -403,18 +403,24 @@
                     
                     <p style="font-size: 0.8em; color: #777; margin: 6px 0 0;">僅儲存在本機瀏覽器。未填寫時，AI 提醒、待辦提取、股價語意解析將無法使用。</p>
                 </div>
+                <div class="account-section">
+                    <label for="account-finnhub-key">Finnhub 行情金鑰（選填，逐筆成交）</label>
+                    <input type="password" id="account-finnhub-key" autocomplete="off" spellcheck="false" class="settings-input" placeholder="Finnhub API Key">
+                    <p class="stock-feed-help">留空即可看每分鐘行情。使用自己的 Finnhub 金鑰，可接收帳號有權限的美股成交價與成交時間。金鑰只存在這個瀏覽器。</p>
+                    <span id="finnhub-status" role="status"></span>
+                </div>
                 <!-- 好物報報 API Token -->
                 <div class="account-section">
                     <label>好物報報 API Token（到價警報 / 好物雷達）</label>
                     <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                         <input type="password" id="account-external-api-token" autocomplete="off" spellcheck="false" class="settings-input" placeholder="從好物報報複製 Token 後貼上" style="flex: 1; min-width: 200px;">
                         <button id="btn-open-tdeals-token" type="button" style="padding: 0 12px; border-radius: 8px; border: 1px solid #1976D2; background: #E3F2FD; color: #1565C0; cursor: pointer; white-space: nowrap;">🔗 去好物報報取得</button>
-                        <button id="btn-test-external-token" type="button" style="padding: 0 12px; border-radius: 8px; border: 1px solid #ddd; background: #f8f9fa; cursor: pointer; white-space: nowrap;">驗證並套用</button>
+                        <button id="btn-test-external-token" type="button" style="padding: 0 12px; border-radius: 8px; border: 1px solid #ddd; background: #f8f9fa; cursor: pointer; white-space: nowrap;">驗證警報並套用</button>
                     </div>
                     <p style="font-size: 0.8em; color: #777; margin: 8px 0 0; line-height: 1.6;">
                         股票卡的美股行情免填 Token，每分鐘自動更新。<br>
                         在好物報報「我的帳號 → 我的 Token」按「複製」。尚未有 Token 時，按「取得 Key」。<br>
-                        貼到上方後按「驗證並套用」。取得股票報價後，Token 會儲存在這個瀏覽器。
+                        貼上後按「儲存」即可套用好物雷達 Token。如需到價警報，可先按「驗證警報並套用」。
                     </p>
                 </div>
                 <!-- === 好物雷達開關 START === -->
@@ -661,6 +667,7 @@
     <script src="js/note.js?v=2.7.37"></script>
     <script src="js/group.js?v=2.7.37"></script>
     <script src="js/deal_notifier.js?v=2.7.37"></script>
+    <script src="js/stock_trades.js"></script>
     <script src="js/stock_alert.js?v=2.7.37"></script>
     <script src="js/robotaxi_card.js?v=2.7.37"></script>
     <script src="js/link_preview.js?v=2.7.37"></script>

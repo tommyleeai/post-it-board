@@ -19,6 +19,7 @@
     const status = document.getElementById('status');
     let lastDisplay = 0;
     let scriptFailed = false;
+    const started = Date.now();
     function showStatus() {
         if (!navigator.onLine) status.textContent = '目前離線，連線後會重新查價';
         else if (scriptFailed) status.textContent = '行情元件載入失敗';
@@ -63,6 +64,10 @@
         };
         document.body.append(script);
         setInterval(() => {
+            if (scriptFailed && navigator.onLine && !document.hidden && Date.now() - started >= 60000) {
+                location.reload();
+                return;
+            }
             showStatus();
             if (navigator.onLine && (!lastDisplay || Date.now() - lastDisplay > 90000)) {
                 if (!scriptFailed && !lastDisplay) status.textContent = ticker + ' 尚無可用報價';
