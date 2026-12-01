@@ -700,7 +700,7 @@ PostIt.Board = (function () {
     let _isFirstRender = true;
     let lastRenderedBoard = null;
     const pendingRemovals = new WeakMap();
-    function renderNotes(notes) {
+    function renderNotes(notes, changed) {
         const board = PostIt.YjsSync.getNotesMap();
         if (lastRenderedBoard !== board) {
             lastRenderedBoard = board;
@@ -732,7 +732,7 @@ PostIt.Board = (function () {
                     pendingRemovals.delete(noteEl);
                     noteEl.classList.remove('leaving');
                 }
-                updateNoteElement(noteEl, note);
+                if (!changed || changed.has(note.id)) updateNoteElement(noteEl, note);
             }
         });
 

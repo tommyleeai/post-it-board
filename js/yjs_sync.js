@@ -16,7 +16,7 @@ PostIt.YjsSync = (function () {
     let currentDoc = null;
     let currentPersistence = null;
     let yNotesMap = null;
-    let onNotesUpdatedCallback = null;
+    let renderedNotes = Object.create(null);
     let backupTimeout = null;
     let unsubscribeFirestore = null;
     let _renderRAF = null;
@@ -181,7 +181,7 @@ PostIt.YjsSync = (function () {
         await loadModules();
         if (!Y || session !== generation) return false;
         currentBoardId = boardId;
-        onNotesUpdatedCallback = onUpdate;
+        const changed = new Set();
         const doc = currentDoc = new Y.Doc();
         yNotesMap = doc.getMap('notes');
         const persistence = currentPersistence = new IndexeddbPersistence('postit_board_' + boardId, doc);
@@ -195,7 +195,7 @@ PostIt.YjsSync = (function () {
 
         persistence.whenSynced.then(() => {
             if (session !== generation) return;
-            triggerUpdate();
+            triggerUpdate(onUpdate);
             refreshStorageStats();
             let migrating = false;
             unsubscribeFirestore = ref.onSnapshot({ includeMetadataChanges: true }, async snap => {
@@ -219,26 +219,36 @@ PostIt.YjsSync = (function () {
         });
 
         // 監聽 Y.Map 變更以更新 UI（加入 rAF 防抖，同一幀內多次變更只觸發一次渲染）
-        yNotesMap.observeDeep(() => {
+        yNotesMap.observeDeep(events => {
+            for (const event of events) {
+                if (event.target === yNotesMap) {
+                    for (const key of event.keysChanged) changed.add(key);
+                } else if (event.path.length) {
+                    changed.add(event.path[0]);
+                }
+            }
             if (_renderRAF) return;
             _renderRAF = requestAnimationFrame(() => {
                 _renderRAF = null;
-                triggerUpdate();
+                const batch = new Set(changed);
+                changed.clear();
+                triggerUpdate(onUpdate, batch);
             });
         });
         
         return true;
     }
 
-    function triggerUpdate() {
-        if (!onNotesUpdatedCallback || !yNotesMap) return;
-        const notesObj = {};
-        for (let [id, yNote] of yNotesMap.entries()) {
-            if (yNote && typeof yNote.toJSON === 'function') {
-                notesObj[id] = { ...yNote.toJSON(), id };
-            }
+    function triggerUpdate(onUpdate, changed) {
+        if (!onUpdate || !yNotesMap) return;
+        const next = Object.assign(Object.create(null), changed ? renderedNotes : null);
+        for (const id of changed || yNotesMap.keys()) {
+            const note = yNotesMap.get(id);
+            if (note?.toJSON) next[id] = { ...note.toJSON(), id };
+            else delete next[id];
         }
-        onNotesUpdatedCallback(notesObj);
+        renderedNotes = next;
+        onUpdate(next, changed);
     }
 
     function normalizeCoordinate(value, axis) {
@@ -372,7 +382,7 @@ PostIt.YjsSync = (function () {
         retryDelay = 1000;
         encodedState = null;
         currentBoardId = null;
-        onNotesUpdatedCallback = null;
+        renderedNotes = Object.create(null);
         storageStats = { ...storageStats, sizeBytes: 0, noteCount: 0, percent: 0, status: 'unknown',
             lastBackupOk: null, lastBackupError: '', lastBackupAt: null, lastMeasuredAt: null };
         notifyStatsListeners();

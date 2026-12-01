@@ -44,9 +44,9 @@ PostIt.Note = (function () {
         if (!boardId) return;
 
         // 初始化 Yjs，取代原本的 Firestore onSnapshot
-        await PostIt.YjsSync.init(boardId, (notesMapData) => {
+        await PostIt.YjsSync.init(boardId, (notesMapData, changed) => {
             notesCache = notesMapData;
-            if (onUpdate) onUpdate(notesCache);
+            if (onUpdate) onUpdate(notesCache, changed);
         }, onAwarenessUpdate);
     }
 

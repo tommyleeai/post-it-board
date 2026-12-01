@@ -47,7 +47,8 @@ test('board switches isolate listeners, flush edits, merge a concurrent snapshot
     global.cancelAnimationFrame = clearTimeout;
     require('../js/yjs_sync.js');
     const sync = PostIt.YjsSync;
-    const open = id => sync.init(id, () => {});
+    let rendered;
+    const open = id => sync.init(id, notes => { rendered = notes; });
     const remote = new Y.Doc();
     try {
         const aborted = open('a');
@@ -72,6 +73,15 @@ test('board switches isolate listeners, flush edits, merge a concurrent snapshot
         Y.applyUpdate(cloud, rows.get('a').yjs_state.toUint8Array());
         assert.deepEqual([...cloud.getMap('notes').keys()].sort(), ['mine', 'remote']);
         cloud.destroy();
+        const legacyNote = rendered.legacy;
+        const second = new Y.Map();
+        sync.getNotesMap().set('second', second);
+        await until(() => rendered.second);
+        assert.equal(rendered.legacy, legacyNote);
+        second.set('content', 'nested change');
+        await until(() => rendered.second.content === 'nested change');
+        sync.getNotesMap().delete('second');
+        await until(() => !rendered.second);
         // Simulate a lost cloud acknowledgement. The original board still has a local copy.
         delete rows.get('a').yjs_state;
         await open('a');
