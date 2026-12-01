@@ -23,6 +23,7 @@ PostIt.StockAlert = (function () {
     let pollTimer = null;
     let isRunning = false;
     let pollGeneration = 0;
+    let rejectedToken = null;
 
     // --- 設定讀寫 ---
     function getMarketFreq() {
@@ -43,9 +44,14 @@ PostIt.StockAlert = (function () {
         localStorage.setItem(STORAGE_KEY_FREQ_AFTER, freq);
         restartPolling();
     }
-    function setApiToken(token) {
+    function getAccessStatus(token = getApiToken()) {
+        if (!token) return 'no_token';
+        return token === rejectedToken ? 'auth' : null;
+    }
+    function setApiToken(token, verified = false) {
         const trimmed = (token || '').trim();
-        if (trimmed === getApiToken()) return;
+        if (trimmed === getApiToken() && !(verified && trimmed === rejectedToken)) return;
+        rejectedToken = null;
         if (!trimmed) {
             localStorage.removeItem(STORAGE_KEY_TOKEN);
         } else {
@@ -147,42 +153,49 @@ PostIt.StockAlert = (function () {
         }
     }
 
-    async function fetchQuotes(symbols) {
-        const token = getApiToken();
-        if (!token) {
-            console.warn('[StockAlert] 未設定 API Token，無法查詢報價');
-            showErrorOnce('📈 股價監控失敗：未設定 API Token。請到設定頁面填入好物報報 API Token。');
-            return { success: false, data: {}, error: 'no_token' };
-        }
+    const quoteErrors = {
+        no_token: '請在白板帳號設定填入好物報報 API Token。',
+        auth: '報價服務未接受這組 Token。請從好物報報「我的帳號 → 我的 Token」複製目前的 Key，再回白板驗證。',
+        rate_limit: '報價服務已達查詢上限，請稍後再試。',
+        server: '報價服務暫時無法供應行情，請稍後再試。',
+        http_error: '報價服務回應異常，請稍後再試。',
+        no_quote: '報價服務目前沒有傳回可用價格，請稍後再試。',
+        network: '暫時連不上報價服務，請稍後再試。'
+    };
 
+    function stockRequest(endpoint, params, token, timeout) {
+        // Older deployments require the query field. Keep the integration's credential header too.
+        const query = new URLSearchParams({ ...params, token });
+        return fetch(API_BASE + '/api/stock/' + endpoint + '?' + query, {
+            headers: { 'X-API-Token': token }, cache: 'no-store', signal: AbortSignal.timeout(timeout)
+        });
+    }
+
+    async function fetchQuotes(symbols, token) {
+        if (!token) return { data: {}, error: 'no_token' };
         try {
-            const url = `${API_BASE}/api/stock/batch?symbols=${encodeURIComponent(symbols.join(','))}&token=${encodeURIComponent(token)}`;
-            const resp = await fetch(url, {
-                cache: 'no-store', signal: AbortSignal.timeout(30000)
-            });
-            if (!resp.ok) {
-                console.error('[StockAlert] API 回應錯誤:', resp.status);
-                if (resp.status === 429) {
-                    showErrorOnce('📈 股價監控：API 請求次數已達上限，請稍後再試。');
-                    return { success: false, data: {}, error: 'rate_limit' };
-                } else if (resp.status === 401) {
-                    showErrorOnce('📈 股價監控失敗：API Token 無效，請確認 Token 是否正確。');
-                    return { success: false, data: {}, error: 'auth' };
-                } else if (resp.status === 503) {
-                    showErrorOnce('📈 股價監控失敗：伺服器尚未設定 Finnhub API Key。');
-                    return { success: false, data: {}, error: 'server' };
-                } else {
-                    showErrorOnce(`📈 股價監控暫時無法使用（HTTP ${resp.status}），將自動重試。`);
-                    return { success: false, data: {}, error: 'http_error' };
-                }
+            const response = await stockRequest('batch', { symbols: symbols.join(',') }, token, 30000);
+            if (!response.ok) {
+                const errors = { 401: 'auth', 429: 'rate_limit', 503: 'server' };
+                return { data: {}, error: errors[response.status] || 'http_error' };
             }
-            const data = await resp.json();
-            return { success: true, data: data.quotes || {}, error: null };
-        } catch (e) {
-            console.error('[StockAlert] 查詢報價失敗:', e);
-            showErrorOnce('📈 股價監控：無法連線到報價伺服器，請確認網路連線。');
-            return { success: false, data: {}, error: 'network' };
+            const body = await response.json();
+            return { data: body.quotes || {}, error: body.quotes ? null : 'no_quote' };
+        } catch {
+            return { data: {}, error: 'network' };
         }
+    }
+
+    function showAuthError() {
+        PostIt.Board?.showToast(quoteErrors.auth, 'error', {
+            label: '設定 Token',
+            onClick() {
+                if (!document.getElementById('account-modal')?.classList.contains('visible')) {
+                    document.getElementById('btn-account-settings')?.click();
+                }
+                document.getElementById('account-external-api-token')?.focus();
+            }
+        }, 12000);
     }
 
     // Slow or unavailable charts must never hold up a valid price.
@@ -191,9 +204,8 @@ PostIt.StockAlert = (function () {
     let seenCards = new Map();
 
     async function fetchDetails(kind, symbol, token) {
-        const params = new URLSearchParams({ symbol, token });
         try {
-            const response = await fetch(API_BASE + '/api/stock/' + kind + '?' + params, { signal: AbortSignal.timeout(20000) });
+            const response = await stockRequest(kind, { symbol }, token, 20000);
             const data = response.ok && await response.json();
             return data?.success ? data : null;
         } catch {
@@ -204,11 +216,11 @@ PostIt.StockAlert = (function () {
     async function loadCardDetails(noteId, symbol, force = false) {
         const board = PostIt.YjsSync.getNotesMap();
         const token = getApiToken();
-        if (!token || !board) return;
+        if (getAccessStatus(token) || !board) return;
         let request = detailRequests.get(symbol);
         if (force || !request || request.expires <= Date.now()) {
             const data = detailQueue.then(() => {
-                if (token !== getApiToken() || detailRequests.get(symbol) !== request) return [];
+                if (token !== getApiToken() || getAccessStatus(token) || detailRequests.get(symbol) !== request) return [];
                 return Promise.all([fetchDetails('profile', symbol, token), fetchDetails('chart', symbol, token)]);
             });
             detailQueue = data.catch(() => {});
@@ -247,7 +259,8 @@ PostIt.StockAlert = (function () {
             updateStockCardDOM(noteId, null, undefined, undefined, undefined, 'fetching');
             const updated = await fetchCardData(noteId, symbol);
             if (board !== PostIt.YjsSync.getNotesMap()) return;
-            const reason = getApiToken() ? '未取得新報價' : '請在設定填入好物報報 API Token';
+            if (!updated && getAccessStatus() === 'auth') { showAuthError(); return; }
+            const reason = getApiToken() ? '未取得新報價' : quoteErrors.no_token;
             PostIt.Board.showToast(updated ? symbol + ' 報價已更新' : reason, updated ? 'success' : 'error');
         } finally {
             iconEl?.classList.remove('refreshing');
@@ -328,8 +341,15 @@ PostIt.StockAlert = (function () {
         for (let i = 0; i < symbols.length; i += 10) {
             // The provider accepts at most ten distinct symbols in one request.
             const batch = symbols.slice(i, i + 10);
-            const result = token ? await fetchQuotes(batch) : { data: {}, error: 'no_token' };
-            if (generation !== pollGeneration || board !== PostIt.YjsSync.getNotesMap()) return false;
+            const access = getAccessStatus(token);
+            const result = access ? { data: {}, error: access } : await fetchQuotes(batch, token);
+            if (generation !== pollGeneration || token !== getApiToken() || board !== PostIt.YjsSync.getNotesMap()) return false;
+            if (result.error === 'auth' && rejectedToken !== token) {
+                rejectedToken = token;
+                showAuthError();
+            } else if (result.error && result.error !== 'auth' && result.error !== 'no_token') {
+                showErrorOnce(quoteErrors[result.error]);
+            }
             for (const alert of alerts) {
                 if (!batch.includes(alert.symbol)) continue;
                 const note = board?.get(alert.noteId)?.toJSON();
@@ -339,7 +359,7 @@ PostIt.StockAlert = (function () {
                 if (alert.alertId === 'quote_only') {
                     if (cardSymbol(note) !== alert.symbol) continue;
                     if (!Number.isFinite(price) || price <= 0) {
-                        const status = result.error === 'no_token' ? 'no_token' : result.error === 'rate_limit' ? 'rate_limit' : 'error';
+                        const status = getAccessStatus(token) || (result.error === 'rate_limit' ? 'rate_limit' : 'error');
                         updateStockCardDOM(alert.noteId, null, undefined, undefined, undefined, status);
                         continue;
                     }
@@ -380,6 +400,7 @@ PostIt.StockAlert = (function () {
         'error': '連線錯誤',
         'paused': '暫停監控',
         'no_token': '請在設定填入好物報報 API Token',
+        'auth': '報價授權失敗，請在帳號設定驗證 Token',
         'invalid': '無效的股票代碼'
     };
     function statusLabel(status) { return statusLabels[status] || '未知狀態'; }
@@ -732,34 +753,21 @@ PostIt.StockAlert = (function () {
     }
 
     async function testApiToken(token) {
-        const trimmed = (token || '').trim();
-        if (!trimmed) {
-            return { success: false, msg: '請先填寫好物報報 API Token' };
+        const candidate = (token || '').trim();
+        const result = await fetchQuotes(['AAPL'], candidate);
+        const price = result.data.AAPL?.price;
+        if (!result.error && Number.isFinite(price) && price > 0) {
+            return { success: true, msg: '已通過股票報價驗證。' };
         }
-
-        try {
-            const resp = await fetch(`${API_BASE}/api/external/ping`, {
-                headers: { 'X-API-Token': trimmed }
-            });
-            if (resp.ok) {
-                const data = await resp.json();
-                const name = data.user?.display_name || data.user?.username || '使用者';
-                return { success: true, msg: `連線成功！已驗證為：${name}` };
-            }
-            if (resp.status === 401) {
-                return { success: false, msg: 'Token 無效，請到好物報報重新產生 Key' };
-            }
-            return { success: false, msg: `伺服器回應 HTTP ${resp.status}` };
-        } catch (e) {
-            return { success: false, msg: '無法連線到 smart.tdeals.cc，請確認網路' };
-        }
+        const error = result.error || 'no_quote';
+        return { success: false, error, msg: quoteErrors[error] };
     }
 
     return {
         init, cleanup, onBoardUpdate, debug, poll,
         startPolling, stopPolling,
         setMarketFreq, setAfterHoursFreq, setApiToken,
-        getMarketFreq, getAfterHoursFreq, getApiToken,
+        getMarketFreq, getAfterHoursFreq, getApiToken, getAccessStatus,
         getActiveAlerts, isMarketOpen, getMarketPhase, fetchCardData, statusLabel,
         showDashboard, locateAlert, removeAlertFromDashboard,
         FREQ_OPTIONS, manualRefresh, testApiToken

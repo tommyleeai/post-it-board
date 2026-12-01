@@ -168,3 +168,68 @@ test('an old quote response cannot change a switched board', async () => {
     assert.equal(await pending, false);
     assert.equal(f.notes.n0.stockCardData.currentPrice, 42);
 });
+
+test('settings checks the quote endpoint with the candidate credential and requires a real quote', async () => {
+    const f = fixture();
+    const requests = [];
+    f.context.fetch = async (url, options) => {
+        const u = new URL(url);
+        requests.push(u.pathname);
+        assert.equal(u.searchParams.get('token'), 'candidate');
+        assert.equal(options.headers['X-API-Token'], 'candidate');
+        return { ok: true, json: async () => ({ quotes: { AAPL: { price: 125 } } }) };
+    };
+    assert.equal((await f.stock.testApiToken('  candidate  ')).success, true);
+    assert.deepEqual(requests, ['/api/stock/batch']);
+    assert.equal(f.stock.getApiToken(), 'fixture');
+    f.context.fetch = async () => ({ ok: true, json: async () => ({ quotes: {}, errors: { AAPL: 'HTTP 429' } }) });
+    assert.equal((await f.stock.testApiToken('candidate')).success, false);
+    f.context.fetch = async () => ({ ok: false, status: 503 });
+    assert.equal((await f.stock.testApiToken('candidate')).error, 'server');
+    f.context.fetch = async () => { throw Error('offline'); };
+    assert.equal((await f.stock.testApiToken('candidate')).error, 'network');
+    assert.equal((await f.stock.testApiToken(' ')).error, 'no_token');
+});
+
+test('a rejected token pauses automatic requests and validating a replacement restores the card', async () => {
+    const f = fixture(12);
+    let requests = 0;
+    const toasts = [];
+    f.context.PostIt.Board.showToast = (...args) => toasts.push(args);
+    const normalFetch = f.context.fetch;
+    f.context.fetch = async (url, options) => {
+        requests++;
+        if (options.headers['X-API-Token'] === 'fixture') return { ok: false, status: 401 };
+        return normalFetch(url, options);
+    };
+    await f.stock.poll();
+    assert.equal(f.stock.getAccessStatus(), 'auth');
+    assert.equal(toasts.length, 1);
+    assert.equal(typeof toasts[0][2].onClick, 'function');
+    await f.stock.poll();
+    assert.equal(requests, 1);
+    assert.equal(f.notes.n0.stockCardData.currentPrice, 42);
+    assert.equal(f.notes.n0.stockCardData.lastUpdated, undefined);
+    f.stock.setApiToken('replacement');
+    await f.advance(0);
+    assert.equal(f.stock.getAccessStatus(), null);
+    assert.equal(f.notes.n0.stockCardData.currentPrice, 100);
+    f.stock.setApiToken('');
+    await f.advance(0);
+    assert.equal(f.stock.getAccessStatus(), 'no_token');
+    assert.equal(requests, 3);
+});
+
+test('a late rejection from an old credential cannot pause the new one or show a misleading toast', async () => {
+    const f = fixture();
+    let answer;
+    const messages = [];
+    f.context.PostIt.Board.showToast = (...args) => messages.push(args);
+    f.context.fetch = () => new Promise(resolve => { answer = resolve; });
+    const old = f.stock.poll();
+    f.stock.setApiToken('replacement');
+    answer({ ok: false, status: 401 });
+    await old;
+    assert.equal(f.stock.getAccessStatus(), null);
+    assert.equal(messages.length, 0);
+});

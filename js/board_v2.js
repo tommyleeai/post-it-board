@@ -1309,7 +1309,7 @@ PostIt.Board = (function () {
                 changeEl.innerHTML = `<i class="fa-solid fa-arrow-trend-${isUp ? 'up' : 'down'}"></i> ${sign}$${sd.priceChange.toFixed(2)} (${sign}${sd.priceChangePercent.toFixed(2)}%)`;
             }
 
-            const status = PostIt.StockAlert.getApiToken() ? sd.marketStatus : 'no_token';
+            const status = PostIt.StockAlert.getAccessStatus() || sd.marketStatus;
             if (status) {
                 const indicator = contentEl.querySelector('.market-status-indicator');
                 if (indicator) indicator.className = 'market-status-indicator ' + status;
@@ -1686,7 +1686,7 @@ PostIt.Board = (function () {
 
                 let statusIndicatorHtml = '';
                 if (typeof PostIt !== 'undefined' && PostIt.StockAlert) {
-                    const statusClass = PostIt.StockAlert.getApiToken() ? (sd.marketStatus || 'fetching') : 'no_token';
+                    const statusClass = PostIt.StockAlert.getAccessStatus() || sd.marketStatus || 'fetching';
                     const statusText = PostIt.StockAlert.statusLabel(statusClass);
 
                     let timeStr = '尚未取得更新';
