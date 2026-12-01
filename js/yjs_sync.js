@@ -9,6 +9,10 @@ PostIt.YjsSync = (function () {
     let Y = null;
     let IndexeddbPersistence = null;
 
+    let generation = 0;
+    let currentBoardId = null;
+    let encodedState = null;
+    let retryDelay = 1000;
     let currentDoc = null;
     let currentPersistence = null;
     let yNotesMap = null;
@@ -53,7 +57,7 @@ PostIt.YjsSync = (function () {
     function measureCurrentSize() {
         if (!currentDoc || !Y) return 0;
         try {
-            return Y.encodeStateAsUpdate(currentDoc).byteLength;
+            return snapshotBytes().byteLength;
         } catch (e) {
             console.warn('[Yjs] 無法計算備份大小:', e);
             return 0;
@@ -166,47 +170,52 @@ PostIt.YjsSync = (function () {
         }
     }
 
-    async function init(boardId, onUpdate, onAwarenessUpdate) {
-        await loadModules();
-        if (!Y) return false;
-        if (window.updateLoader) window.updateLoader(80, '載入本地快取...');
+    function snapshotBytes() {
+        if (!encodedState) encodedState = Y.encodeStateAsUpdate(currentDoc);
+        return encodedState;
+    }
 
+    async function init(boardId, onUpdate) {
         cleanup();
+        const session = generation;
+        await loadModules();
+        if (!Y || session !== generation) return false;
+        currentBoardId = boardId;
         onNotesUpdatedCallback = onUpdate;
+        const doc = currentDoc = new Y.Doc();
+        yNotesMap = doc.getMap('notes');
+        const persistence = currentPersistence = new IndexeddbPersistence('postit_board_' + boardId, doc);
+        const ref = PostIt.Firebase.getDb().collection('boards').doc(boardId);
 
-        currentDoc = new Y.Doc();
-        yNotesMap = currentDoc.getMap('notes');
-
-        // IndexedDB 本地快取
-        currentPersistence = new IndexeddbPersistence(`postit_board_${boardId}`, currentDoc);
-
-
-        // 本地 DB 載入完成後，設定 Firestore 即時同步並取得是否需遷移
-        currentPersistence.whenSynced.then(async () => {
-            console.log('[Yjs] IndexedDB 同步完成');
-            if (window.updateLoader) window.updateLoader(90, '與雲端進行同步...');
-            const hasCloudYjs = await setupCloudSync(boardId);
-            
-            // 如果從未備份到雲端，執行自動遷移
-            await migrateOldNotesToYjs(boardId, hasCloudYjs);
-
-            // 手動觸發一次 UI 更新 (確保載入後畫面刷新)
-            triggerUpdate();
-            refreshStorageStats({ notify: true });
+        doc.on('update', (update, origin) => {
+            encodedState = null;
+            scheduleStorageStatsRefresh(origin !== 'remote');
+            if (origin !== 'remote') scheduleBackup(boardId, 800);
         });
 
-        // 每當「本地」資料改變，延遲寫入 Firestore 備份
-        // ⚠️ 使用 Yjs 內建的 origin 參數區分本地修改 vs 遠端同步
-        //    遠端同步（Y.applyUpdate 帶 'remote' origin）不觸發備份，避免 Echo 無限迴圈
-        //    詳見：多分頁拖曳座標回彈 (0,0) 問題
-        currentDoc.on('update', (update, origin) => {
-            if (origin === 'remote') {
-                scheduleStorageStatsRefresh(false);
-                return;
-            }
-            scheduleStorageStatsRefresh(true);
-            clearTimeout(backupTimeout);
-            backupTimeout = setTimeout(() => backupToCloud(boardId), 800);
+        persistence.whenSynced.then(() => {
+            if (session !== generation) return;
+            triggerUpdate();
+            refreshStorageStats();
+            let migrating = false;
+            unsubscribeFirestore = ref.onSnapshot({ includeMetadataChanges: true }, async snap => {
+                if (session !== generation || snap.metadata.hasPendingWrites || !snap.exists) return;
+                try {
+                    const data = snap.data();
+                    if (data.yjs_state) Y.applyUpdate(doc, data.yjs_state.toUint8Array(), 'remote');
+                    if (!snap.metadata.fromCache && !data.v3_deep_migrated_v8 && !migrating) {
+                        migrating = true;
+                        try { await migrateOldNotes(ref, session); }
+                        finally { migrating = false; }
+                    }
+                } catch (error) {
+                    if (session === generation) reportSyncError(error);
+                }
+            }, error => {
+                if (session === generation) reportSyncError(error);
+            });
+        }).catch(error => {
+            if (session === generation) reportSyncError(error);
         });
 
         // 監聽 Y.Map 變更以更新 UI（加入 rAF 防抖，同一幀內多次變更只觸發一次渲染）
@@ -226,217 +235,147 @@ PostIt.YjsSync = (function () {
         const notesObj = {};
         for (let [id, yNote] of yNotesMap.entries()) {
             if (yNote && typeof yNote.toJSON === 'function') {
-                notesObj[id] = { id: id, ...yNote.toJSON() };
+                notesObj[id] = { ...yNote.toJSON(), id };
             }
         }
         onNotesUpdatedCallback(notesObj);
     }
 
-    function setupCloudSync(boardId) {
-        const db = PostIt.Firebase.getDb();
-        
-        // 建立即時監聽，取代原本的單次拉取
-        // 當 WebRTC 斷線時，透過 Firestore 確保多個分頁/裝置依然能保持同步
-        unsubscribeFirestore = db.collection('boards').doc(boardId).onSnapshot(docSnap => {
-            // 過濾自我回音：如果是本地寫入尚未確認的樂觀更新，跳過
-            if (docSnap.metadata.hasPendingWrites) return;
+    function normalizeCoordinate(value, axis) {
+        const pixels = typeof value === 'string' && value.endsWith('px');
+        const number = pixels ? parseFloat(value) : value;
+        if (!Number.isFinite(number)) return value;
+        if (!pixels && Math.abs(number) <= 150) return number;
+        return Math.max(0, Math.min(95, number / (axis === 'x' ? 1920 : 1080) * 100));
+    }
 
-            if (docSnap.exists) {
-                const data = docSnap.data();
-                if (data.yjs_state) {
-                    try {
-                        const bytes = data.yjs_state.toUint8Array();
-                        // 合併雲端的更新到本地
-                        // 第三個參數 'remote' 是 Yjs transaction origin，
-                        // 會傳遞到 doc.on('update') 的第二個參數，用來過濾 echo
-                        if (currentDoc) {
-                            Y.applyUpdate(currentDoc, bytes, 'remote');
+    function normalizeLegacyNote(note) {
+        if (!note.has('content') && note.has('text')) note.set('content', note.get('text'));
+        for (const axis of ['x', 'y']) {
+            const value = note.get(axis);
+            const normalized = normalizeCoordinate(value, axis);
+            if (normalized !== value) note.set(axis, normalized);
+        }
+    }
+
+    async function migrateOldNotes(ref, session) {
+        const legacy = await ref.collection('notes').get({ source: 'server' });
+        if (session !== generation) return;
+        const local = snapshotBytes();
+        const db = PostIt.Firebase.getDb();
+        await db.runTransaction(async tx => {
+            const latest = await tx.get(ref);
+            if (session !== generation || !latest.exists || latest.data().v3_deep_migrated_v8) return;
+            const merged = new Y.Doc();
+            try {
+                const cloud = latest.data().yjs_state;
+                if (cloud) Y.applyUpdate(merged, cloud.toUint8Array());
+                Y.applyUpdate(merged, local);
+                const notes = merged.getMap('notes');
+                merged.transact(() => {
+                    for (const note of notes.values()) normalizeLegacyNote(note);
+                    legacy.forEach(row => {
+                        if (notes.has(row.id)) return;
+                        const data = row.data();
+                        const note = new Y.Map();
+                        for (const [key, value] of Object.entries(data)) {
+                            if (key === 'layouts' && value) {
+                                const layouts = new Y.Map();
+                                for (const [mode, fields] of Object.entries(value)) {
+                                    if (!fields || typeof fields !== 'object') continue;
+                                    const layout = new Y.Map();
+                                    for (const [field, val] of Object.entries(fields)) {
+                                        layout.set(field, field === 'x' || field === 'y' ? normalizeCoordinate(val, field) : val);
+                                    }
+                                    layouts.set(mode, layout);
+                                }
+                                note.set(key, layouts);
+                            } else if (value && typeof value.toDate === 'function') {
+                                note.set(key, { seconds: value.seconds, nanoseconds: value.nanoseconds });
+                            } else {
+                                note.set(key, value && typeof value === 'object' ? JSON.parse(JSON.stringify(value)) : value);
+                            }
                         }
-                    } catch(e) {
-                        console.error('[Yjs] Cloud sync apply failed', e);
-                    }
-                }
+                        notes.set(row.id, note);
+                        normalizeLegacyNote(note);
+                    });
+                });
+                tx.update(ref, { ...backupFields(Y.encodeStateAsUpdate(merged)), v3_deep_migrated_v8: true });
+            } finally {
+                merged.destroy();
             }
-        });
-        
-        // 初始拉取，用於判斷是否需要執行 v2 到 v3 遷移
-        return db.collection('boards').doc(boardId).get().then(docSnap => {
-            if (docSnap.exists && docSnap.data().v3_migrated) {
-                return true;
-            }
-            return false;
         });
     }
 
-    async function migrateOldNotesToYjs(boardId, isMigrated) {
-        try {
-            const db = PostIt.Firebase.getDb();
-            const uid = PostIt.Auth.getUid();
-            if (!db || !uid || !yNotesMap) return;
+    function backupFields(bytes) {
+        if (bytes.byteLength >= FIRESTORE_LIMIT_BYTES) throw new Error('白板備份超過 1 MB');
+        return {
+            yjs_state: firebase.firestore.Blob.fromUint8Array(bytes),
+            yjs_updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        };
+    }
 
-            const docSnap = await db.collection('boards').doc(boardId).get();
-            if (docSnap.exists && docSnap.data().v3_deep_migrated_v8) {
-                return; // Already deep migrated
-            }
+    function reportSyncError(error) {
+        console.error('[Yjs] 同步失敗', error);
+        storageStats.lastBackupOk = false;
+        storageStats.lastBackupError = error.message || '同步失敗';
+        storageStats.lastBackupAt = Date.now();
+        notifyStatsListeners();
+        PostIt.Board.showToast('雲端同步失敗，請查看白板容量與網路連線', 'error');
+    }
 
-            console.log('[Yjs] 開始執行乾淨資料重置 (清除舊版幽靈並還原正確座標)...');
-            let count = 0;
-
-            async function processSnapshot(snapshot) {
-                if (snapshot.empty) return;
-                snapshot.forEach(doc => {
-                    const id = doc.id;
-                    const data = doc.data();
-                    
-                    // 只有當 Yjs 裡面沒有這張便利貼時才寫入，保護已存在的資料
-                    if (yNotesMap.has(id)) return;
-
-                    const yNote = new Y.Map();
-                    for (let [k, v] of Object.entries(data)) {
-                        // 處理舊版資料相容性
-                        if (k === 'text' && !data.content) {
-                            yNote.set('content', v);
-                        }
-                        
-                        // Normalize legacy absolute coordinates (px) to percentages (0-100)
-                        if (k === 'x' || k === 'y') {
-                            if (typeof v === 'string' && v.includes('px')) {
-                                v = parseFloat(v);
-                            }
-                            if (typeof v === 'number' && Math.abs(v) > 150) {
-                                v = (k === 'x') ? (v / 1920) * 100 : (k === 'y') ? (v / 1080) * 100 : v;
-                                v = Math.max(0, Math.min(v, 95)); // clamp to screen
-                            }
-                        }
-
-                        // Fix for Yjs crashing on custom classes like firebase.firestore.Timestamp
-                        if (v && typeof v === 'object') {
-                            if (typeof v.toDate === 'function') {
-                                // Firestore Timestamp
-                                yNote.set(k, { seconds: v.seconds, nanoseconds: v.nanoseconds });
-                            } else if (v.seconds !== undefined) {
-                                // Already plain object
-                                yNote.set(k, { seconds: v.seconds, nanoseconds: v.nanoseconds });
-                            } else {
-                                // Array or plain object
-                                try {
-                                    yNote.set(k, JSON.parse(JSON.stringify(v)));
-                                } catch (e) {
-                                    yNote.set(k, v); // Fallback
-                                }
-                            }
-                        } else {
-                            yNote.set(k, v);
-                        }
-                    }
-                    if (data.layouts) {
-                        const yLayouts = new Y.Map();
-                        for (const [mode, layout] of Object.entries(data.layouts)) {
-                            const yMode = new Y.Map();
-                            for (let [lk, lv] of Object.entries(layout)) {
-                                if (lk === 'x' || lk === 'y') {
-                                    if (typeof lv === 'string' && lv.includes('px')) {
-                                        lv = parseFloat(lv);
-                                    }
-                                    if (typeof lv === 'number' && Math.abs(lv) > 150) {
-                                        lv = (lk === 'x') ? (lv / 1920) * 100 : (lv / 1080) * 100;
-                                        lv = Math.max(0, Math.min(lv, 95));
-                                    }
-                                }
-                                yMode.set(lk, lv);
-                            }
-                            yLayouts.set(mode, yMode);
-                        }
-                        yNote.set('layouts', yLayouts);
-                    }
-
-                    yNotesMap.set(id, yNote);
-                    count++;
-                });
-            }
-
-            // 1. 清除所有格式錯誤的幽靈便利貼 (字串 px、過大座標、缺乏 content)
-            const currentKeys = Array.from(yNotesMap.keys());
-            for (const key of currentKeys) {
-                const n = yNotesMap.get(key);
-                const x = n.get('x');
-                const y = n.get('y');
-                const hasText = n.get('text') !== undefined;
-                const hasContent = n.get('content') !== undefined;
-                
-                // 判斷是否為壞掉的舊資料格式
-                const isBrokenX = (typeof x === 'string' && x.includes('px')) || (typeof x === 'number' && Math.abs(x) > 150);
-                const isBrokenY = (typeof y === 'string' && y.includes('px')) || (typeof y === 'number' && Math.abs(y) > 150);
-                const isMissingContent = hasText && !hasContent;
-
-                if (isBrokenX || isBrokenY || isMissingContent) {
-                    yNotesMap.delete(key);
-                    console.log(`[Yjs] 已刪除異常便利貼: ${key}`);
-                }
-            }
-
-            // 2. 僅從 v2 官方資料夾 (boards/{boardId}/notes) 撈取有效便利貼
-            const v2Snap = await db.collection('boards').doc(boardId).collection('notes').get();
-            await processSnapshot(v2Snap);
-
-            console.log(`[Yjs] 乾淨重置完成，共載入 ${count} 筆有效便利貼`);
-            
-            // 標記為已深度遷移
-            await db.collection('boards').doc(boardId).set({ v3_deep_migrated_v8: true }, { merge: true });
-        } catch (e) {
-            console.error('[Yjs] 深度遷移失敗:', e);
-        }
+    function scheduleBackup(boardId, delay) {
+        clearTimeout(backupTimeout);
+        backupTimeout = setTimeout(() => {
+            backupTimeout = null;
+            backupToCloud(boardId);
+        }, delay);
     }
 
     async function backupToCloud(boardId) {
-        if (!currentDoc) return;
-        const sizeBytes = measureCurrentSize();
-        refreshStorageStats({ notify: false });
-
-        if (sizeBytes >= FIRESTORE_LIMIT_BYTES) {
-            const msg = `備份資料 ${formatBytes(sizeBytes)} 超過 Firebase 1MB 上限，已停止上傳`;
-            console.error('[Yjs] ⚠️', msg);
-            storageStats.lastBackupOk = false;
-            storageStats.lastBackupError = msg;
-            storageStats.lastBackupAt = Date.now();
-            storageStats.status = 'over';
-            notifyStatsListeners();
-            maybeNotifyUser('over');
-            return;
-        }
-
+        const session = generation;
+        const db = PostIt.Firebase.getDb();
+        const ref = db.collection('boards').doc(boardId);
         try {
-            const stateVector = Y.encodeStateAsUpdate(currentDoc);
-            console.log('[Yjs] stateVector size:', stateVector.byteLength, 'bytes');
-
-            const blob = firebase.firestore.Blob.fromUint8Array(stateVector);
-            const db = PostIt.Firebase.getDb();
-            await db.collection('boards').doc(boardId).update({
-                yjs_state: blob,
-                yjs_updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            const local = snapshotBytes();
+            await db.runTransaction(async tx => {
+                const latest = await tx.get(ref);
+                if (!latest.exists) throw new Error('白板已移除');
+                const previous = latest.data().yjs_state?.toUint8Array();
+                const bytes = previous ? Y.mergeUpdates([previous, local]) : local;
+                if (previous && previous.length === bytes.length && previous.every((v, i) => v === bytes[i])) return;
+                tx.update(ref, backupFields(bytes));
             });
-            console.log('[Yjs] 已備份至雲端');
+            if (session !== generation) return;
+            retryDelay = 1000;
             storageStats.lastBackupOk = true;
             storageStats.lastBackupError = '';
             storageStats.lastBackupAt = Date.now();
-            refreshStorageStats({ notify: false });
-        } catch (e) {
-            console.error('[Yjs] Cloud backup failed', e);
-            storageStats.lastBackupOk = false;
-            storageStats.lastBackupError = e.message || '雲端備份失敗';
-            storageStats.lastBackupAt = Date.now();
-            refreshStorageStats({ notify: false });
-
-            const errText = String(e.message || e.code || '');
-            if (sizeBytes >= FIRESTORE_LIMIT_BYTES * WARN_RATIO || /longer than|maximum|size|1\s*mb/i.test(errText)) {
-                maybeNotifyUser(getStatusFromSize(sizeBytes));
-            } else if (window.PostIt && PostIt.Board && PostIt.Board.showToast) {
-                PostIt.Board.showToast('⚠️ 雲端備份失敗，資料可能無法同步到其他裝置', 'error', null, 8000);
+            notifyStatsListeners();
+        } catch (error) {
+            if (session !== generation) return;
+            reportSyncError(error);
+            if (['aborted', 'unavailable', 'deadline-exceeded'].includes(error.code) && !backupTimeout) {
+                scheduleBackup(boardId, retryDelay);
+                retryDelay = Math.min(60000, retryDelay * 2);
             }
         }
     }
 
     function cleanup() {
+        if (backupTimeout && currentDoc) {
+            clearTimeout(backupTimeout);
+            backupTimeout = null;
+            backupToCloud(currentBoardId);
+        }
+        generation++;
+        retryDelay = 1000;
+        encodedState = null;
+        currentBoardId = null;
+        onNotesUpdatedCallback = null;
+        storageStats = { ...storageStats, sizeBytes: 0, noteCount: 0, percent: 0, status: 'unknown',
+            lastBackupOk: null, lastBackupError: '', lastBackupAt: null, lastMeasuredAt: null };
+        notifyStatsListeners();
         if (unsubscribeFirestore) {
             unsubscribeFirestore();
             unsubscribeFirestore = null;
