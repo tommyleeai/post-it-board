@@ -66,7 +66,7 @@ function snapshot(version) {
     // The archive contains exactly the files in the release commit, including binary assets.
     const archive = path.join(dest, 'release.tar');
     git('archive', '--format=tar', '-o', archive, 'HEAD');
-    execFileSync('tar', ['-xf', archive, '-C', dest]);
+    execFileSync('tar', ['-xf', 'release.tar'], { cwd: dest });
     fs.unlinkSync(archive);
 
     if (process.argv.includes('--keep-snapshots')) return;
