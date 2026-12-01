@@ -352,7 +352,15 @@ PostIt.YjsSync = (function () {
                 const latest = await tx.get(ref);
                 if (!latest.exists) throw new Error('白板已移除');
                 const previous = latest.data().yjs_state?.toUint8Array();
-                const bytes = previous ? Y.mergeUpdates([previous, local]) : local;
+                let bytes = previous ? Y.mergeUpdates([local, previous]) : local;
+                // Merged updates can carry payloads already deleted on the other client.
+                if (previous && bytes.length > local.length) {
+                    const compact = new Y.Doc();
+                    try {
+                        Y.applyUpdate(compact, bytes);
+                        bytes = Y.encodeStateAsUpdate(compact);
+                    } finally { compact.destroy(); }
+                }
                 if (previous && previous.length === bytes.length && previous.every((v, i) => v === bytes[i])) return;
                 tx.update(ref, backupFields(bytes));
             });

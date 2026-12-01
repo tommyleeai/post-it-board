@@ -88,6 +88,10 @@ test('board switches isolate listeners, flush edits, merge a concurrent snapshot
         await until(() => listeners.has('a'));
         assert.ok(sync.getNotesMap().has('mine'));
         await until(() => rows.get('a').yjs_state);
+        sync.getNotesMap().get('mine').set('content', 'x'.repeat(200000));
+        await until(() => rows.get('a').yjs_state.toUint8Array().length > 200000);
+        sync.getNotesMap().get('mine').delete('content');
+        await until(() => rows.get('a').yjs_state.toUint8Array().length < 1000);
     } finally {
         sync.cleanup();
         remote.destroy();
