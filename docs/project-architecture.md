@@ -68,7 +68,7 @@ Post It 是一個以擬真便利貼為核心的瀏覽器智慧白板。使用者
 | 託管 | GitHub Pages | 靜態站部署 |
 | DNS | Cloudflare | 自訂網域解析 |
 
-Firebase 使用 compat SDK 10.14.1；Yjs 與 y-indexeddb 由 `esm.sh` 在瀏覽器執行時動態載入。
+Firebase 使用 compat SDK 10.14.1；Yjs 與 y-indexeddb 隨站提供於 `js/vendor/`，可用 `npm ci` 及 `npm run build:sync` 重建。
 
 ## 4. 專案結構
 
@@ -176,10 +176,10 @@ UI 操作
   → Yjs observeDeep 通知
   → Board 以快取資料更新 DOM
   → y-indexeddb 儲存本機狀態
-  → 防抖後將完整 Yjs update 寫入 Firestore board 文件
+  → 防抖後在 Firestore 交易中合併最新雲端快照與本地修改
 ```
 
-Firestore 的 `boards/{boardId}/notes` 子集合仍存在，主要用於舊資料遷移、相容流程、封存／管理功能及部分後台讀取；它不是目前一般卡片互動的唯一真實來源。
+後台直接從白板的 Yjs 快照讀取卡片。缺少快照的舊白板才讀取 `boards/{boardId}/notes`。歸檔、復原及管理員刪除會在同一筆交易更新相關文件。
 
 ### 6.3 雲端同步
 
@@ -306,7 +306,7 @@ cmd /c "npx http-server ./ -p 5051 -a localhost -c-1 --cors -o"
 
 ## 12. 驗證策略
 
-目前沒有統一的正式自動測試套件。可用的驗證方式包括：
+執行 `npm ci` 後使用 `npm test` 驗證切板、同步、歷史資料、歸檔與卡片互動。依受影響流程補充下列驗證：
 
 - JavaScript 語法檢查：`node --check js/<file>.js`
 - 本機瀏覽器 smoke test

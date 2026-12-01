@@ -19,7 +19,7 @@ node scripts/deploy.js [patch|minor|major|特定版號] "更新說明"
 ### 腳本自動處理的範圍（請勿手動介入）：
 1. 同步更新 `package.json` 的 `version`。
 2. 同步更新 `js/changelog.js` 裡的 `CURRENT_VERSION`。
-3. 自動修改 `index.html` 的 UI 顯示版號，並替換 CSS 快取參數（`?v=...`）。
+3. 自動修改 `index.html` 的 UI 顯示版號，並替換主頁與後台的 JS/CSS 快取參數（`?v=...`）。
 4. 將更新說明自動寫入 `docs/CHANGELOG.md`。
 5. 建立 `backups/vX.X_snapshot/` 快照備份。
-6. 自動執行 `git add .`、`git commit` 與 `git push`。
+6. 僅提交發佈腳本列出的版號檔案，從該提交產生備份並推送。功能修改應先個別提交。推送失敗後可直接重試 `git push`。
