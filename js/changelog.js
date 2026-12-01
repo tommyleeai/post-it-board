@@ -4,7 +4,7 @@
 PostIt.Changelog = (function () {
     'use strict';
 
-    const CURRENT_VERSION = '2.7.38';
+    const CURRENT_VERSION = '2.7.39';
     const STORAGE_KEY = 'postit_last_seen_version';
 
     function init() {
