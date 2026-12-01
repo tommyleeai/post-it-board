@@ -24,6 +24,16 @@ test('creating a burst of cards obeys the cap before rendering and a drag emits 
         assert.equal(saved.x, 0);
         assert.equal(saved.layouts.desktop.y, 25);
         assert.equal(saved.zIndex, 37);
+        // A legacy alarm can coexist with a new one and must stay removed after both are deleted.
+        const first = notes.get(ids[0]);
+        first.set('stockAlert', { symbol: 'AAA', status: 'watching' });
+        PostIt.Note.addStockAlert(ids[0], { symbol: 'BBB' });
+        const alerts = PostIt.Note.stockAlertsFor(first);
+        assert.equal(alerts[0].id, 'legacy');
+        PostIt.Note.removeStockAlert(ids[0], 'legacy');
+        assert.equal(PostIt.Note.stockAlertsFor(first)[0].symbol, 'BBB');
+        PostIt.Note.removeStockAlert(ids[0], alerts[1].id);
+        assert.deepEqual(PostIt.Note.stockAlertsFor(first), []);
     } finally { doc.destroy(); }
 });
 

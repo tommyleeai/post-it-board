@@ -22,6 +22,7 @@ PostIt.StockAlert = (function () {
 
     let pollTimer = null;
     let isRunning = false;
+    let pollGeneration = 0;
 
     // --- 設定讀寫 ---
     function getMarketFreq() {
@@ -111,10 +112,7 @@ PostIt.StockAlert = (function () {
         const cache = PostIt.Note.getCache();
         const alerts = [];
         for (const [id, note] of Object.entries(cache)) {
-            let noteAlerts = note.stockAlerts || [];
-            if (note.stockAlert && !Array.isArray(note.stockAlert) && noteAlerts.length === 0) {
-                noteAlerts = [note.stockAlert];
-            }
+            const noteAlerts = PostIt.Note.stockAlertsFor(note);
             
             let hasAnyRealAlert = false;
             noteAlerts.forEach(a => {
@@ -213,12 +211,14 @@ PostIt.StockAlert = (function () {
         let marketStatus = phase === 'market' ? 'live' : phase; // market 對應 live，其餘直接用 phase
         const cacheKey = symbol.toUpperCase();
         const lastFullFetch = _profileChartCache[cacheKey] || 0;
-        const needFullRefresh = forceFullRefresh || (Date.now() - lastFullFetch > PROFILE_CHART_CACHE_TTL);
+        const board = PostIt.YjsSync.getNotesMap();
+        const needFullRefresh = forceFullRefresh || !PostIt.Note.getNote(noteId)?.stockCardData?.prices?.length || (Date.now() - lastFullFetch > PROFILE_CHART_CACHE_TTL);
 
         try {
             let profile = null;
             let chart = null;
             const quotesResult = await fetchQuotes([symbol]);
+            if (board !== PostIt.YjsSync.getNotesMap()) return;
 
             if (!quotesResult.success) {
                 marketStatus = quotesResult.error === 'rate_limit' ? 'rate_limit' : 'error';
@@ -236,6 +236,7 @@ PostIt.StockAlert = (function () {
                     fetch(`${API_BASE}/api/stock/chart?symbol=${symbol}&token=${encodeURIComponent(token)}`, { headers: { 'X-API-Token': token } })
                 ]);
 
+                if (board !== PostIt.YjsSync.getNotesMap()) return;
                 if (profileResp.status === 429 || chartResp.status === 429) {
                     marketStatus = 'rate_limit';
                     if (typeof PostIt.Note !== 'undefined') {
@@ -256,10 +257,11 @@ PostIt.StockAlert = (function () {
                     }
                 }
 
-                chart = chartResp.ok ? await chartResp.json() : { success: true, prices: [] };
+                chart = chartResp.ok ? await chartResp.json() : null;
                 _profileChartCache[cacheKey] = Date.now();
             }
 
+            if (board !== PostIt.YjsSync.getNotesMap()) return;
             const quote = quotesResult.data[symbol.toUpperCase()] || null;
             const existingData = PostIt.Note?.getNote(noteId)?.stockCardData || {};
 
@@ -285,6 +287,7 @@ PostIt.StockAlert = (function () {
                 PostIt.Note.updateNote(noteId, { stockCardData: cardData });
             }
         } catch (e) {
+            if (board !== PostIt.YjsSync.getNotesMap()) return;
             console.error('[StockAlert] 獲取股票卡片資料失敗:', e);
             if (typeof PostIt.Note !== 'undefined') {
                 const existingData = PostIt.Note.getNote(noteId)?.stockCardData || {};
@@ -355,11 +358,12 @@ PostIt.StockAlert = (function () {
 
         // 聲音提示：整合進真正的 Alarm 系統
         if ((alert.options?.sound !== false) && typeof PostIt.Alarm !== 'undefined' && PostIt.Alarm.triggerAlarm) {
+            const sourceBoard = PostIt.YjsSync.getNotesMap();
             PostIt.Alarm.triggerAlarm(noteId);
             
             // 5 分鐘 (300,000 ms) 後自動解除，避免永無止境響
             setTimeout(() => {
-                if (typeof PostIt.Alarm !== 'undefined') {
+                if (sourceBoard === PostIt.YjsSync.getNotesMap()) {
                     PostIt.Alarm.dismissAlarm(noteId);
                 }
             }, 300000);
@@ -398,7 +402,10 @@ PostIt.StockAlert = (function () {
 
         // 收集不重複的 symbol
         const symbols = [...new Set(alerts.map(a => a.symbol))];
+        const board = PostIt.YjsSync.getNotesMap();
+        const generation = pollGeneration;
         const quotesResult = await fetchQuotes(symbols);
+        if (board !== PostIt.YjsSync.getNotesMap() || generation !== pollGeneration) return;
 
         if (!quotesResult.success) {
             const errorStatus = quotesResult.error === 'rate_limit' ? 'rate_limit' : 'error';
@@ -416,7 +423,7 @@ PostIt.StockAlert = (function () {
         const quotes = quotesResult.data;
         for (const alert of alerts) {
             const quote = quotes[alert.symbol];
-            if (!quote || !quote.price) {
+            if (!quote || quote.price == null) {
                 if (PostIt.Note) {
                     const note = PostIt.Note.getNote(alert.noteId);
                     if (note && note.type === 'stock_card') {
@@ -426,7 +433,8 @@ PostIt.StockAlert = (function () {
                 continue;
             }
 
-            const currentPrice = quote.price;
+            const currentPrice = Number(quote.price);
+            if (!Number.isFinite(currentPrice)) continue;
 
             // 如果有 stockCardData，僅更新本地 DOM，不寫入 Yjs
             if (PostIt.Note) {
@@ -492,7 +500,7 @@ PostIt.StockAlert = (function () {
         }
 
         const changeEl = noteEl.querySelector('.stock-card-price-change');
-        if (changeEl && priceChange !== undefined) {
+        if (changeEl && Number.isFinite(priceChange) && Number.isFinite(priceChangePercent)) {
             const isUp = priceChange >= 0;
             const sign = priceChange > 0 ? '+' : '';
             changeEl.className = `stock-card-price-change ${isUp ? 'up' : 'down'}`;
@@ -560,18 +568,16 @@ PostIt.StockAlert = (function () {
         stopPolling();
         if (getCurrentInterval() <= 0) return;
         isRunning = true;
-        // 立即查一次
-        poll();
-        // 排程下一次（使用 setTimeout 遞迴，每次動態取得最新間隔）
-        scheduleNextPoll();
+        const generation = pollGeneration;
+        poll().finally(() => scheduleNextPoll(generation));
 
         const freqLabel = isMarketOpen() ? getMarketFreq() : getAfterHoursFreq();
         const interval = getCurrentInterval();
         console.log(`[StockAlert] 輪詢啟動，頻率: ${freqLabel}，間隔: ${interval / 1000}s`);
     }
 
-    function scheduleNextPoll() {
-        if (!isRunning) return;
+    function scheduleNextPoll(generation) {
+        if (!isRunning || generation !== pollGeneration) return;
         const interval = getCurrentInterval();
         if (interval <= 0) {
             console.log('[StockAlert] 輪詢已關閉 (freq=none)');
@@ -581,11 +587,12 @@ PostIt.StockAlert = (function () {
         pollTimer = setTimeout(async () => {
             if (!isRunning) return;
             await poll();
-            scheduleNextPoll(); // 遞迴：每次 poll 完成後重新計算間隔
+            scheduleNextPoll(generation); // 遞迴：每次 poll 完成後重新計算間隔
         }, interval);
     }
 
     function stopPolling() {
+        pollGeneration++;
         if (pollTimer) {
             clearTimeout(pollTimer);
             pollTimer = null;
@@ -683,13 +690,9 @@ PostIt.StockAlert = (function () {
 
     function initDashboardEvents() {
         dashboardEl = document.getElementById('stock-alert-dashboard');
-        const btnOpen = document.getElementById('btn-stock-alerts');
         const btnClose = document.getElementById('btn-close-dashboard');
         const overlay = document.getElementById('settings-overlay');
 
-        if (btnOpen) {
-            btnOpen.addEventListener('click', showDashboard);
-        }
         if (btnClose) {
             btnClose.addEventListener('click', hideDashboard);
         }
@@ -735,10 +738,7 @@ PostIt.StockAlert = (function () {
         
         for (const [id, note] of Object.entries(allNotes)) {
             // 兼容舊格式與新格式
-            let noteAlerts = note.stockAlerts || [];
-            if (note.stockAlert && !Array.isArray(note.stockAlert) && noteAlerts.length === 0) {
-                noteAlerts = [note.stockAlert];
-            }
+            const noteAlerts = PostIt.Note.stockAlertsFor(note);
             
             noteAlerts.forEach(a => {
                 if (a.status === 'watching' && a.symbol) {
@@ -836,26 +836,13 @@ PostIt.StockAlert = (function () {
         if (!window.PostIt || !window.PostIt.Note) return;
         
         // 呼叫更新將特定警報移除
-        if (alertId === 'legacy') {
-            PostIt.Note.updateStockAlert(noteId, null);
-        } else {
-            PostIt.Note.removeStockAlert(noteId, alertId);
-        }
+        PostIt.Note.removeStockAlert(noteId, alertId);
 
         if (window.PostIt.Board) {
             PostIt.Board.showToast('🗑️ 警報已移除', 'info');
         }
         
-        // 強制重繪白板上的這張卡片
-        setTimeout(() => {
-            const note = PostIt.Note.getCache()[noteId];
-            if (note && window.PostIt.Board && window.PostIt.Board.updateNoteElement) {
-                window.PostIt.Board.updateNoteElement(noteId, note);
-            }
-        }, 50);
-
-        // 重新渲染 Dashboard
-        renderAlertDashboard();
+        requestAnimationFrame(renderAlertDashboard);
     }
 
     async function testApiToken(token) {

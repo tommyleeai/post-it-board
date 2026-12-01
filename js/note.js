@@ -502,20 +502,22 @@ PostIt.Note = (function () {
     }
 
     // -------- 股價提醒 --------
+    function stockAlertsFor(note) {
+        const alerts = note.get ? note.get('stockAlerts') : note.stockAlerts;
+        const legacy = note.get ? note.get('stockAlert') : note.stockAlert;
+        const list = Array.isArray(alerts) && alerts.length ? alerts : (legacy ? [legacy] : []);
+        return list.filter(a => a && typeof a === 'object').map(a => a.id ? a : { ...a, id: 'legacy' });
+    }
+
     function addStockAlert(noteId, alertData) {
         const yNotesMap = typeof PostIt.YjsSync !== 'undefined' ? PostIt.YjsSync.getNotesMap() : null;
         if (!yNotesMap) return;
         const yNote = yNotesMap.get(noteId);
         if (!yNote) return;
 
-        let alerts = yNote.get('stockAlerts') || [];
-        // 向後相容舊版單一警報
-        if (alerts.length === 0 && yNote.get('stockAlert')) {
-            alerts = [yNote.get('stockAlert')];
-        }
-
+        const alerts = stockAlertsFor(yNote);
         const newAlert = {
-            id: 'alert_' + Date.now().toString(36),
+            id: 'alert_' + crypto.randomUUID(),
             symbol: alertData.symbol || '',
             targetPrice: alertData.targetPrice || 0,
             condition: alertData.condition || '>=',
@@ -528,6 +530,7 @@ PostIt.Note = (function () {
             options: alertData.options || { toast: true, sound: true, tts: true }
         };
 
+        yNote.set('stockAlert', null);
         yNote.set('stockAlerts', [...alerts, newAlert]);
         yNote.set('updatedAt', { seconds: Math.floor(Date.now() / 1000) });
     }
@@ -538,18 +541,8 @@ PostIt.Note = (function () {
         const yNote = yNotesMap.get(noteId);
         if (!yNote) return;
 
-        let alerts = yNote.get('stockAlerts') || [];
-        if (alerts.length === 0 && yNote.get('stockAlert')) {
-            alerts = [yNote.get('stockAlert')];
-            // 由於舊版可能沒有 id，給它一個臨時判斷機制，但這邊統一靠 id 刪除
-            if (alertId === 'legacy') {
-                yNote.set('stockAlert', null);
-                yNote.set('stockAlerts', []);
-                yNote.set('updatedAt', { seconds: Math.floor(Date.now() / 1000) });
-                return;
-            }
-        }
-
+        const alerts = stockAlertsFor(yNote);
+        yNote.set('stockAlert', null);
         const filtered = alerts.filter(a => a.id !== alertId);
         yNote.set('stockAlerts', filtered);
         yNote.set('updatedAt', { seconds: Math.floor(Date.now() / 1000) });
@@ -561,16 +554,10 @@ PostIt.Note = (function () {
         const yNote = yNotesMap.get(noteId);
         if (!yNote) return;
 
-        let alerts = yNote.get('stockAlerts') || [];
-        let isLegacy = false;
-        if (alerts.length === 0 && yNote.get('stockAlert')) {
-            alerts = [yNote.get('stockAlert')];
-            isLegacy = true;
-        }
-
+        const alerts = stockAlertsFor(yNote);
         let updated = false;
         const newAlerts = alerts.map(a => {
-            if (a.id === alertId || (isLegacy && alertId === 'legacy')) {
+            if (a.id === alertId) {
                 updated = true;
                 return { ...a, status, ...fields };
             }
@@ -579,14 +566,15 @@ PostIt.Note = (function () {
 
         if (updated) {
             yNote.set('stockAlerts', newAlerts);
-            if (isLegacy) yNote.set('stockAlert', null); // 順勢清掉舊的
+            yNote.set('stockAlert', null);
             yNote.set('updatedAt', { seconds: Math.floor(Date.now() / 1000) });
         }
     }
 
     // 保留原本的函式供少數可能沒清乾淨的舊扣呼叫，不拋錯
     function updateStockAlert(noteId, alertData) {
-        addStockAlert(noteId, alertData);
+        if (alertData) addStockAlert(noteId, alertData);
+        else clearStockAlert(noteId);
     }
     function clearStockAlert(noteId) {
         const yNotesMap = typeof PostIt.YjsSync !== 'undefined' ? PostIt.YjsSync.getNotesMap() : null;
@@ -840,7 +828,7 @@ PostIt.Note = (function () {
         updateReminderLogic, updateReminderStatus, getNotesRef,
         updateTodoItems, toggleTodoItem,
         updateStockAlert, clearStockAlert, updateStockAlertField,
-        addStockAlert, removeStockAlert, updateStockAlertStatus,
+        stockAlertsFor, addStockAlert, removeStockAlert, updateStockAlertStatus,
         mergeToGroup, removeFromGroup, disbandGroup, removeGroup, getGroupNotes, MAX_GROUP_SIZE,
         getCache, getCount, getNote, getActiveNoteId, setActiveNoteId
     };

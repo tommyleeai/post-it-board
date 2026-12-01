@@ -1272,11 +1272,11 @@ PostIt.Board = (function () {
             const sd = note.stockCardData || {};
             
             const priceTextEl = contentEl.querySelector('.stock-card-current-price .price-text');
-            if (priceTextEl && sd.currentPrice != null) {
+            if (priceTextEl && Number.isFinite(sd.currentPrice)) {
                 priceTextEl.textContent = `$${sd.currentPrice.toFixed(2)}`;
             } else if (!priceTextEl) {
                 const priceEl = contentEl.querySelector('.stock-card-current-price');
-                if (priceEl && sd.currentPrice != null) {
+                if (priceEl && Number.isFinite(sd.currentPrice)) {
                     if (priceEl.firstChild && priceEl.firstChild.nodeType === Node.TEXT_NODE) {
                         priceEl.firstChild.textContent = `$${sd.currentPrice.toFixed(2)}`;
                     } else {
@@ -1286,7 +1286,7 @@ PostIt.Board = (function () {
             }
 
             const changeEl = contentEl.querySelector('.stock-card-price-change');
-            if (changeEl && sd.priceChange !== undefined) {
+            if (changeEl && Number.isFinite(sd.priceChange) && Number.isFinite(sd.priceChangePercent)) {
                 const isUp = sd.priceChange >= 0;
                 const sign = sd.priceChange > 0 ? '+' : '';
                 changeEl.className = `stock-card-price-change ${isUp ? 'up' : 'down'}`;
@@ -1316,7 +1316,7 @@ PostIt.Board = (function () {
             }
 
             // === 警報按鈕與列表差量更新 ===
-            const alerts = note.stockAlerts || [];
+            const alerts = PostIt.Note.stockAlertsFor(note);
             const watchingAlerts = alerts.filter(a => a.status === 'watching');
             
             let alertBtnHtml = '';
@@ -1660,11 +1660,11 @@ PostIt.Board = (function () {
                 const sd = note.stockCardData || {};
                 const symbol = sd.symbol || escapeHtml(text) || '???';
                 const name = sd.name || 'Loading...';
-                const currentPrice = sd.currentPrice ? `$${sd.currentPrice.toFixed(2)}` : '--';
+                const currentPrice = Number.isFinite(sd.currentPrice) ? `$${sd.currentPrice.toFixed(2)}` : '--';
                 
                 // 計算漲跌
-                const diff = sd.priceChange || 0;
-                const pct = sd.priceChangePercent || 0;
+                const diff = Number(sd.priceChange) || 0;
+                const pct = Number(sd.priceChangePercent) || 0;
                 const isUp = diff >= 0;
                 const trendClass = isUp ? 'up' : 'down';
                 const trendIcon = isUp ? '<i class="fa-solid fa-arrow-trend-up"></i>' : '<i class="fa-solid fa-arrow-trend-down"></i>';
@@ -1764,7 +1764,7 @@ PostIt.Board = (function () {
                 const logoHtml = sd.logo ? `<img src="${escapeHtml(sd.logo)}" class="stock-card-logo" alt="${symbol}">` : `<div class="stock-card-logo"></div>`;
                 const watermarkHtml = sd.logo ? `<div style="position:absolute; top:0; left:0; width:100%; height:100%; overflow:hidden; border-radius:16px; pointer-events:none; z-index:0;"><img src="${escapeHtml(sd.logo)}" class="stock-card-watermark" alt="watermark"></div>` : '';
 
-                const alerts = note.stockAlerts || [];
+                const alerts = PostIt.Note.stockAlertsFor(note);
                 const watchingAlerts = alerts.filter(a => a.status === 'watching');
                 
                 // Active Alert Button (Slide up from bottom on hover)
@@ -1848,15 +1848,15 @@ PostIt.Board = (function () {
                             </div>
                             <div class="stock-card-metric-item">
                                 <span class="stock-card-metric-label">P/E Ratio</span>
-                                <span class="stock-card-metric-value">${sd.peRatio ? sd.peRatio.toFixed(1) : '--'}</span>
+                                <span class="stock-card-metric-value">${Number.isFinite(sd.peRatio) ? sd.peRatio.toFixed(1) : '--'}</span>
                             </div>
                             <div class="stock-card-metric-item">
                                 <span class="stock-card-metric-label">52W High</span>
-                                <span class="stock-card-metric-value">${sd.high52 ? '$' + sd.high52.toFixed(2) : '--'}</span>
+                                <span class="stock-card-metric-value">${Number.isFinite(sd.high52) ? '$' + sd.high52.toFixed(2) : '--'}</span>
                             </div>
                             <div class="stock-card-metric-item">
                                 <span class="stock-card-metric-label">52W Low</span>
-                                <span class="stock-card-metric-value">${sd.low52 ? '$' + sd.low52.toFixed(2) : '--'}</span>
+                                <span class="stock-card-metric-value">${Number.isFinite(sd.low52) ? '$' + sd.low52.toFixed(2) : '--'}</span>
                             </div>
                         </div>
                         <div class="stock-card-alert-wrapper">${alertBtnHtml}</div>
@@ -2501,6 +2501,8 @@ PostIt.Board = (function () {
 
     // ======== 多白板：白板切換 ========
     function onBoardSwitch(boardId) {
+        PostIt.Alarm.cleanup();
+        PostIt.StockAlert.cleanup();
         // 1. 清空現有白板
         PostIt.Note.cleanup();
         clearBoard();
@@ -3684,18 +3686,7 @@ document.addEventListener('DOMContentLoaded', () => {
             PostIt.Board.showToast('🗑️ 警報已移除', 'info');
             this.closeFocusMode();
             
-            setTimeout(() => {
-                // 清除指定的警報條件
-                PostIt.Note.removeStockAlert(noteId, alertId);
-                
-                // 重新渲染卡片
-                setTimeout(() => {
-                    const note = PostIt.Note.getCache()[noteId];
-                    if (note && window.PostIt.Board.updateNoteElement) {
-                        window.PostIt.Board.updateNoteElement(noteId, note);
-                    }
-                }, 50);
-            }, 850);
+            PostIt.Note.removeStockAlert(noteId, alertId);
         }
     };
 });

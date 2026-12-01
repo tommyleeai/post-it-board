@@ -178,7 +178,7 @@ PostIt.Alarm = (function () {
     }
 
     // 解除鬧鐘
-    function dismissAlarm(noteId) {
+    function dismissAlarm(noteId, acknowledge = true) {
         if (!ringingNotes.has(noteId)) return;
         ringingNotes.delete(noteId);
         
@@ -197,6 +197,7 @@ PostIt.Alarm = (function () {
         // 移除監控
         delete activeNotes[noteId];
 
+        if (!acknowledge) return;
         // 檢查是否為重複提醒
         if (typeof PostIt !== 'undefined' && PostIt.Note) {
             var noteData = PostIt.Note.getNote(noteId);
@@ -252,13 +253,14 @@ PostIt.Alarm = (function () {
         // 掃描所有 note，註冊/更新有 alertTime 的
         for (const [id, note] of Object.entries(cache)) {
             // 如果是股價提醒且已經在響鈴中，不自動解除（它的解除由點擊或 5 分鐘 timeout 負責）
-            const isStockAlertRinging = ringingNotes.has(id) && note.stockAlert && note.stockAlert.status === 'triggered';
+            const isStockAlertRinging = ringingNotes.has(id) && PostIt.Note.stockAlertsFor(note).some(a => a.status === 'triggered');
             
             if (!isStockAlertRinging && (!note.alertTime || note.reminderStatus === 'acknowledged')) {
                 if (activeNotes[id]) delete activeNotes[id];
                 if (ringingNotes.has(id)) dismissAlarm(id);
                 continue;
             }
+            if (isStockAlertRinging && !note.alertTime) continue;
             const targetTimeMs = parseLocalTime(note.alertTime);
             activeNotes[id] = targetTimeMs;
 
@@ -270,6 +272,8 @@ PostIt.Alarm = (function () {
                 noteEl.classList.toggle('urgent-note', isUrgent);
             }
         }
+
+        for (const id of ringingNotes) if (!currentIds.has(id)) dismissAlarm(id, false);
 
         // 清理已被刪除的 note
         for (const id of Object.keys(activeNotes)) {
@@ -311,7 +315,7 @@ PostIt.Alarm = (function () {
     // 登出時清空
     function cleanup() {
         activeNotes = {};
-        for (const id of ringingNotes) dismissAlarm(id);
+        for (const id of ringingNotes) dismissAlarm(id, false);
         ringingNotes.clear();
         stopBeep();
     }
