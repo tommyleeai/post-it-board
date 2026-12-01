@@ -248,13 +248,13 @@ test('public price cards keep one isolated widget across renders and require no 
     assert.equal(f.calls.length, 0);
     f.stock.syncQuoteView(front, 'aapl');
     const original = child;
-    assert.equal(child.src, 'stock-quote.html#AAPL');
+    assert.equal(child.src, 'stock-quote.html?face=ticker#AAPL');
     assert.ok(!child.sandbox.includes('allow-same-origin'));
     f.stock.syncQuoteView(front, 'AAPL');
     assert.equal(child, original);
     f.stock.syncQuoteView(front, 'TSLA');
     assert.notEqual(child, original);
-    assert.equal(child.src, 'stock-quote.html#TSLA');
+    assert.equal(child.src, 'stock-quote.html?face=ticker#TSLA');
     let messages = 0;
     f.stock.setApiToken('rejected');
     f.context.PostIt.Board.showToast = () => { messages++; };

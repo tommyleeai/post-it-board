@@ -58,7 +58,7 @@ PostIt.StockAlert = (function () {
         frame.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
         frame.referrerPolicy = 'no-referrer';
         frame.dataset.symbol = symbol;
-        frame.src = 'stock-quote.html#' + encodeURIComponent(symbol);
+        frame.src = 'stock-quote.html?face=ticker#' + encodeURIComponent(symbol);
         container.replaceChildren(frame);
     }
 
@@ -620,6 +620,16 @@ PostIt.StockAlert = (function () {
     }
 
     function init() {
+        window.addEventListener('message', event => {
+            if (event.origin !== 'null' || event.data?.type !== 'stock-quote-height') return;
+            const height = event.data.height;
+            if (!Number.isInteger(height) || height <= 0) return;
+            for (const frame of document.querySelectorAll('.stock-public-quote iframe')) {
+                if (frame.contentWindow !== event.source) continue;
+                frame.style.height = Math.min(340, Math.max(90, height)) + 'px';
+                break;
+            }
+        });
         function resume() {
             if (isRunning && !polling && Date.now() - lastAttempt >= 60000) restartPolling();
         }

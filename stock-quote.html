@@ -4,14 +4,33 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>美股行情</title>
-<style>
+<style id="quote-layout">
     * { box-sizing: border-box }
-    body { margin: 0; color: #334155; font: 12px/1.4 system-ui, sans-serif }
-    #status { margin: 5px 0; text-align: center }
+    body { margin: 0; color: #213a38; font: 12px/1.4 Inter, system-ui, sans-serif }
+    .tk { max-width: none; border: 0; border-radius: 0; background: transparent }
+    .tk-top { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 8px; padding: 12px 17px 9px }
+    .tk-top:hover { background: transparent }
+    .tk-main { display: contents }
+    .tk .logo { width: 24px; height: 24px; padding: 2px; object-fit: contain }
+    .tk .name { color: #48615c; font-size: 13px; font-weight: 550 }
+    .tk-quote { grid-column: 1 / -1; align-items: baseline; gap: 5px; color: #132e2c }
+    .tk .price { font: 700 clamp(27px, 11vw, 38px)/1.15 Inter, system-ui, sans-serif; letter-spacing: -.055em; font-variant-numeric: tabular-nums }
+    .tk .unit { color: #5c6b63; font-size: 10px }
+    .tk .chg { margin-left: auto; align-self: center; padding: 3px 8px; border-radius: 5px; font-size: 13px; white-space: nowrap }
+    .tk .chg.up { color: #166345; background: #dfefe3 }
+    .tk .chg.down { color: #a13236; background: #f8e3df }
+    .tk-stats { margin: 0 17px; padding: 7px 0; border-block: 1px solid #dcded2 }
+    .tk-stat { padding: 0 3px; gap: 1px; border-color: #dcded2 }
+    .tk-label { color: #596d63; font-size: 10px; letter-spacing: .06em }
+    .tk-stat b { font-size: 12px; font-weight: 650; color: #243b35 }
+    .tk-foot { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 3px; padding: 7px 17px; border: 0 }
+    .tk-foot .brand { color: #556760 }
+    #status { margin: 0; font: 11px/1.4 system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #52675f }
+    body > #status { padding: 8px 17px }
     button { font: inherit; color: inherit; cursor: pointer }
     [hidden] { display: none !important }
 </style>
-<div id="quote" class="stockscan-widget" data-type="price-block" data-theme="light"></div>
+<div id="quote" class="stockscan-widget" data-type="ticker" data-theme="light"></div>
 <p id="status" role="status"></p>
 <script>
     const ticker = location.hash.slice(1).toUpperCase();
@@ -27,7 +46,7 @@
         else {
             const time = new Date(lastDisplay).toLocaleTimeString('zh-TW', { hour12: false });
             const late = Date.now() - lastDisplay > 90000;
-            status.textContent = (late ? '尚未收到更新，上次顯示 ' : '每分鐘更新 · 接收於 ') + time;
+            status.textContent = (late ? '上次接收 ' : '接收於 ') + time;
         }
     }
     function offerRetry() {
@@ -40,7 +59,10 @@
         status.textContent = '請從白板的股票卡開啟行情';
     } else if (/^[A-Z0-9][A-Z0-9.-]{0,14}$/.test(ticker)) {
         quote.dataset.symbols = ticker;
-        status.title = '時間為此瀏覽器收到行情的時間。StockScan 未提供成交時間。';
+        new ResizeObserver(() => {
+            parent.postMessage({ type: 'stock-quote-height', height: Math.ceil(document.body.getBoundingClientRect().height) }, location.origin);
+        }).observe(document.body);
+        status.title = '每分鐘更新。時間為此瀏覽器收到行情的時間。StockScan 未提供成交時間。';
         showStatus();
         const script = document.createElement('script');
         script.src = 'https://widget.stockscan.io/widget.js';
@@ -50,6 +72,12 @@
             function observe() {
                 const root = quote.shadowRoot;
                 if (!root) return;
+                root.append(document.getElementById('quote-layout').cloneNode(true));
+                const labels = { Exchange: '交易所', 'Market Cap': '市值', Volume: '成交量' };
+                for (const el of root.querySelectorAll('.tk-label')) {
+                    if (labels[el.textContent]) el.textContent = labels[el.textContent];
+                }
+                root.querySelector('.tk-foot')?.prepend(status);
                 function received() {
                     if (root.querySelector('.chg:not([hidden])')?.textContent.trim()) {
                         lastDisplay = Date.now();
