@@ -4435,6 +4435,7 @@ body.pin-mode {
 @keyframes blink-fast-orange { 0%, 100% { opacity: 1; box-shadow: 0 0 8px #f97316; } 50% { opacity: 0.2; box-shadow: none; } }
 
 /* 5. 錯誤斷線 - 紅色呼吸 */
+.market-status-indicator.no_token { background-color: #ef4444; }
 .market-status-indicator.error { background-color: #ef4444; animation: blink-red 2s infinite; }
 @keyframes blink-red { 0%, 100% { opacity: 1; box-shadow: 0 0 6px #ef4444; } 50% { opacity: 0.4; box-shadow: none; } }
 

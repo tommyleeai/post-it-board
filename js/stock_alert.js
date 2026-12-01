@@ -51,7 +51,8 @@ PostIt.StockAlert = (function () {
         } else {
             localStorage.setItem(STORAGE_KEY_TOKEN, trimmed);
         }
-        restartPolling();
+        cleanup();
+        onBoardUpdate();
     }
 
     // --- 取得美東時間（自動處理 DST）---
@@ -184,130 +185,73 @@ PostIt.StockAlert = (function () {
         }
     }
 
-    // --- 卡片完整資料快取時間戳 ---
-    const _profileChartCache = {}; // { symbol: lastFetchTime } 避免頻繁拉 profile/chart
-    const PROFILE_CHART_CACHE_TTL = 3600000; // profile/chart 快取 1 小時
+    // Slow or unavailable charts must never hold up a valid price.
+    const detailRequests = new Map();
+    let detailQueue = Promise.resolve();
+    let seenCards = new Map();
 
-    async function fetchCardData(noteId, symbol, forceFullRefresh = false) {
-        const token = getApiToken();
-        if (!token) {
-            if (typeof PostIt.Note !== 'undefined') {
-                const existingData = PostIt.Note.getNote(noteId)?.stockCardData || {};
-                PostIt.Note.updateNote(noteId, { stockCardData: { ...existingData, marketStatus: 'paused', lastUpdated: Date.now() } });
-            }
-            return;
-        }
-
-        // 根據市場階段設定狀態（pre_market / market=live / after_hours / closed）
-        const phase = getMarketPhase();
-        let marketStatus = phase === 'market' ? 'live' : phase; // market 對應 live，其餘直接用 phase
-        const cacheKey = symbol.toUpperCase();
-        const lastFullFetch = _profileChartCache[cacheKey] || 0;
-        const board = PostIt.YjsSync.getNotesMap();
-        const needFullRefresh = forceFullRefresh || !PostIt.Note.getNote(noteId)?.stockCardData?.prices?.length || (Date.now() - lastFullFetch > PROFILE_CHART_CACHE_TTL);
-
+    async function fetchDetails(kind, symbol, token) {
+        const params = new URLSearchParams({ symbol, token });
         try {
-            let profile = null;
-            let chart = null;
-            const quotesResult = await fetchQuotes([symbol]);
-            if (board !== PostIt.YjsSync.getNotesMap()) return;
-
-            if (!quotesResult.success) {
-                marketStatus = quotesResult.error === 'rate_limit' ? 'rate_limit' : 'error';
-                if (typeof PostIt.Note !== 'undefined') {
-                    const existingData = PostIt.Note.getNote(noteId)?.stockCardData || {};
-                    PostIt.Note.updateNote(noteId, { stockCardData: { ...existingData, marketStatus, lastUpdated: Date.now() } });
-                }
-                return;
-            }
-
-            // 只有需要完整刷新時才拉 profile 和 chart（減少 API 用量）
-            if (needFullRefresh) {
-                const [profileResp, chartResp] = await Promise.all([
-                    fetch(`${API_BASE}/api/stock/profile?symbol=${symbol}&token=${encodeURIComponent(token)}`, { headers: { 'X-API-Token': token } }),
-                    fetch(`${API_BASE}/api/stock/chart?symbol=${symbol}&token=${encodeURIComponent(token)}`, { headers: { 'X-API-Token': token } })
-                ]);
-
-                if (board !== PostIt.YjsSync.getNotesMap()) return;
-                if (profileResp.status === 429 || chartResp.status === 429) {
-                    marketStatus = 'rate_limit';
-                    if (typeof PostIt.Note !== 'undefined') {
-                        const existingData = PostIt.Note.getNote(noteId)?.stockCardData || {};
-                        PostIt.Note.updateNote(noteId, { stockCardData: { ...existingData, marketStatus, lastUpdated: Date.now() } });
-                    }
-                    return;
-                }
-
-                if (profileResp.ok) {
-                    profile = await profileResp.json();
-                    if (!profile.success) {
-                        if (typeof PostIt.Note !== 'undefined') {
-                            const existingData = PostIt.Note.getNote(noteId)?.stockCardData || {};
-                            PostIt.Note.updateNote(noteId, { stockCardData: { ...existingData, marketStatus: 'invalid', lastUpdated: Date.now() } });
-                        }
-                        return;
-                    }
-                }
-
-                chart = chartResp.ok ? await chartResp.json() : null;
-                _profileChartCache[cacheKey] = Date.now();
-            }
-
-            if (board !== PostIt.YjsSync.getNotesMap()) return;
-            const quote = quotesResult.data[symbol.toUpperCase()] || null;
-            const existingData = PostIt.Note?.getNote(noteId)?.stockCardData || {};
-
-            const cardData = {
-                // profile 資料：有新的就用新的，沒有就沿用舊的
-                symbol: profile?.symbol || existingData.symbol || symbol,
-                name: profile?.name || existingData.name || 'Loading...',
-                logo: profile?.logo || existingData.logo || null,
-                marketCap: profile?.marketCap ?? existingData.marketCap ?? null,        // 單位：百萬美元（來自 Finnhub API）
-                peRatio: profile?.peRatio ?? existingData.peRatio ?? null,
-                high52: profile?.high52 ?? existingData.high52 ?? null,
-                low52: profile?.low52 ?? existingData.low52 ?? null,
-                recommendation: profile?.recommendation || existingData.recommendation || null,
-                prices: chart?.success ? chart.prices : (existingData.prices || []),
-                currentPrice: quote ? quote.price : existingData.currentPrice,
-                priceChange: quote ? quote.change : existingData.priceChange,
-                priceChangePercent: quote ? quote.changePercent : existingData.priceChangePercent,
-                lastUpdated: Date.now(),
-                marketStatus: marketStatus
-            };
-            
-            if (typeof PostIt.Note !== 'undefined') {
-                PostIt.Note.updateNote(noteId, { stockCardData: cardData });
-            }
-        } catch (e) {
-            if (board !== PostIt.YjsSync.getNotesMap()) return;
-            console.error('[StockAlert] 獲取股票卡片資料失敗:', e);
-            if (typeof PostIt.Note !== 'undefined') {
-                const existingData = PostIt.Note.getNote(noteId)?.stockCardData || {};
-                PostIt.Note.updateNote(noteId, { stockCardData: { ...existingData, marketStatus: 'error', lastUpdated: Date.now() } });
-            }
+            const response = await fetch(API_BASE + '/api/stock/' + kind + '?' + params, { signal: AbortSignal.timeout(20000) });
+            const data = response.ok && await response.json();
+            return data?.success ? data : null;
+        } catch {
+            return null;
         }
     }
 
+    async function loadCardDetails(noteId, symbol, force = false) {
+        const board = PostIt.YjsSync.getNotesMap();
+        const token = getApiToken();
+        if (!token || !board) return;
+        let request = detailRequests.get(symbol);
+        if (force || !request || request.expires <= Date.now()) {
+            const data = detailQueue.then(() => {
+                if (token !== getApiToken() || detailRequests.get(symbol) !== request) return [];
+                return Promise.all([fetchDetails('profile', symbol, token), fetchDetails('chart', symbol, token)]);
+            });
+            detailQueue = data.catch(() => {});
+            request = { data, expires: Date.now() + 3600000 };
+            detailRequests.set(symbol, request);
+        }
+        const [profile, chart] = await request.data;
+        const note = board.get(noteId)?.toJSON();
+        if (board !== PostIt.YjsSync.getNotesMap() || token !== getApiToken() || cardSymbol(note) !== symbol) return;
+        if (!profile && !chart) {
+            request.expires = 0;
+            return;
+        }
+        const details = { ...note.stockCardData, symbol, detailsUpdatedAt: Date.now() };
+        if (profile) {
+            for (const key of ['name', 'logo', 'marketCap', 'peRatio', 'high52', 'low52', 'recommendation']) {
+                if (profile[key] != null) details[key] = profile[key];
+            }
+        }
+        if (Array.isArray(chart?.prices) && chart.prices.length) details.prices = chart.prices;
+        PostIt.Note.updateNote(noteId, { stockCardData: details });
+    }
+
+    function fetchCardData(noteId, symbol, forceFullRefresh = false) {
+        symbol = normalizeSymbol(symbol);
+        if (!symbol) return Promise.resolve(false);
+        void loadCardDetails(noteId, symbol, forceFullRefresh);
+        return poll([{ noteId, symbol, alertId: 'quote_only' }]);
+    }
+
     async function manualRefresh(noteId, symbol, iconEl) {
-        if (iconEl) {
-            iconEl.classList.add('refreshing');
-            iconEl.style.pointerEvents = 'none';
-            iconEl.style.opacity = '0.5';
-        }
-        
-        updateStockCardDOM(noteId, null, undefined, undefined, undefined, 'fetching');
-        
-        // 手動刷新預設只拉報價（快速），profile/chart 遵循快取週期
-        await fetchCardData(noteId, symbol, false);
-        
-        if (iconEl) {
-            iconEl.classList.remove('refreshing');
-            iconEl.style.pointerEvents = 'auto';
-            iconEl.style.opacity = '1';
-        }
-        
-        if (typeof PostIt !== 'undefined' && PostIt.Board) {
-            PostIt.Board.showToast(`✅ ${symbol} 股價已手動更新`, 'success', null, 2000);
+        const board = PostIt.YjsSync.getNotesMap();
+        iconEl?.classList.add('refreshing');
+        if (iconEl) iconEl.style.pointerEvents = 'none';
+        try {
+            updateStockCardDOM(noteId, null, undefined, undefined, undefined, 'fetching');
+            const updated = await fetchCardData(noteId, symbol);
+            if (board !== PostIt.YjsSync.getNotesMap()) return;
+            const reason = getApiToken() ? '未取得新報價' : '請在設定填入好物報報 API Token';
+            PostIt.Board.showToast(updated ? symbol + ' 報價已更新' : reason, updated ? 'success' : 'error');
+        } finally {
+            iconEl?.classList.remove('refreshing');
+            if (iconEl) iconEl.style.pointerEvents = '';
         }
     }
 
@@ -426,6 +370,20 @@ PostIt.StockAlert = (function () {
         return updated;
     }
 
+    const statusLabels = {
+        'live': '連線中 (盤中)',
+        'pre_market': '連線中 (盤前)',
+        'after_hours': '連線中 (盤後)',
+        'closed': '休市中',
+        'fetching': '抓取資料中...',
+        'rate_limit': 'API 請求頻繁被限制',
+        'error': '連線錯誤',
+        'paused': '暫停監控',
+        'no_token': '請在設定填入好物報報 API Token',
+        'invalid': '無效的股票代碼'
+    };
+    function statusLabel(status) { return statusLabels[status] || '未知狀態'; }
+
     // --- 股票卡片純 DOM 即時報價更新 (不經過 Yjs 同步) ---
     function updateStockCardDOM(noteId, currentPrice, priceChange, priceChangePercent, lastUpdated, marketStatus) {
         const noteEl = document.querySelector(`.sticky-note[data-note-id="${noteId}"]`);
@@ -449,6 +407,7 @@ PostIt.StockAlert = (function () {
 
         const changeEl = noteEl.querySelector('.stock-card-price-change');
         if (changeEl && Number.isFinite(priceChange) && Number.isFinite(priceChangePercent)) {
+            changeEl.hidden = false;
             const isUp = priceChange >= 0;
             const sign = priceChange > 0 ? '+' : '';
             changeEl.className = `stock-card-price-change ${isUp ? 'up' : 'down'}`;
@@ -463,19 +422,7 @@ PostIt.StockAlert = (function () {
             
             const tooltipEl = noteEl.querySelector('.market-status-tooltip');
             if (tooltipEl) {
-                const statusMap = {
-                    'live': '連線中 (盤中)',
-                    'pre_market': '連線中 (盤前)',
-                    'after_hours': '連線中 (盤後)',
-                    'closed': '休市中',
-                    'fetching': '抓取資料中...',
-                    'rate_limit': 'API 請求頻繁被限制',
-                    'error': '連線錯誤',
-                    'paused': '暫停監控',
-                    'no_token': '請在設定填入好物報報 API Token',
-                    'invalid': '無效的股票代碼'
-                };
-                tooltipEl.textContent = statusMap[marketStatus] || '未知狀態';
+                tooltipEl.textContent = statusLabel(marketStatus);
             }
         }
         
@@ -571,6 +518,15 @@ PostIt.StockAlert = (function () {
         const key = JSON.stringify(targets.map(a => [a.noteId, a.symbol, a.alertId]));
         if (key === targetsKey) return;
         targetsKey = key;
+        const cards = new Map();
+        for (const target of targets) {
+            if (target.alertId !== 'quote_only') continue;
+            cards.set(target.noteId, target.symbol);
+            if (seenCards.get(target.noteId) === target.symbol) continue;
+            const data = PostIt.Note.getNote(target.noteId)?.stockCardData;
+            if (!data?.name || !data.prices?.length) void loadCardDetails(target.noteId, target.symbol);
+        }
+        seenCards = cards;
         restartPolling();
     }
 
@@ -605,6 +561,9 @@ PostIt.StockAlert = (function () {
 
     function cleanup() {
         targetsKey = '';
+        seenCards.clear();
+        detailRequests.clear();
+        detailQueue = Promise.resolve();
         stopPolling();
     }
 
@@ -801,7 +760,7 @@ PostIt.StockAlert = (function () {
         startPolling, stopPolling,
         setMarketFreq, setAfterHoursFreq, setApiToken,
         getMarketFreq, getAfterHoursFreq, getApiToken,
-        getActiveAlerts, isMarketOpen, getMarketPhase, fetchCardData,
+        getActiveAlerts, isMarketOpen, getMarketPhase, fetchCardData, statusLabel,
         showDashboard, locateAlert, removeAlertFromDashboard,
         FREQ_OPTIONS, manualRefresh, testApiToken
     };

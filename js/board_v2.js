@@ -1278,17 +1278,14 @@ PostIt.Board = (function () {
             const noteElForFlip = contentEl.closest('.sticky-note');
             const isFlipped = noteElForFlip && noteElForFlip.classList.contains('is-flipped');
 
-            if (!contentEl.querySelector('.stock-card-front')) {
-                // 首次渲染：完整建構 DOM
-                contentEl.innerHTML = renderContentText(note, null, null);
-            } else if (isFlipped) {
-                // 翻面中（正在設定警報）：不做任何 DOM 更新，避免打斷使用者操作
-                return;
-            }
-            // 已有 front 元素且沒在翻面 → 進入下方差量更新（只更新價格等文字）
-
             const sd = note.stockCardData || {};
-            
+            const front = contentEl.querySelector('.stock-card-front');
+            if (isFlipped) return;
+            if (!front || front.dataset.detailsTime !== String(sd.detailsUpdatedAt || 0) ||
+                front.querySelector('.stock-card-symbol')?.textContent !== (sd.symbol || note.content)) {
+                contentEl.innerHTML = renderContentText(note, null, null);
+            }
+
             const priceTextEl = contentEl.querySelector('.stock-card-current-price .price-text');
             if (priceTextEl && Number.isFinite(sd.currentPrice)) {
                 priceTextEl.textContent = `$${sd.currentPrice.toFixed(2)}`;
@@ -1305,22 +1302,19 @@ PostIt.Board = (function () {
 
             const changeEl = contentEl.querySelector('.stock-card-price-change');
             if (changeEl && Number.isFinite(sd.priceChange) && Number.isFinite(sd.priceChangePercent)) {
+                changeEl.hidden = false;
                 const isUp = sd.priceChange >= 0;
                 const sign = sd.priceChange > 0 ? '+' : '';
                 changeEl.className = `stock-card-price-change ${isUp ? 'up' : 'down'}`;
                 changeEl.innerHTML = `<i class="fa-solid fa-arrow-trend-${isUp ? 'up' : 'down'}"></i> ${sign}$${sd.priceChange.toFixed(2)} (${sign}${sd.priceChangePercent.toFixed(2)}%)`;
             }
 
-            if (sd.marketStatus) {
-                const indicatorEl = contentEl.querySelector('.market-status-indicator');
-                if (indicatorEl) {
-                    indicatorEl.className = `market-status-indicator ${sd.marketStatus}`;
-                }
-                const statusTooltipEl = contentEl.querySelector('.market-status-tooltip');
-                if (statusTooltipEl) {
-                    const statusMap = { 'live': '連線中 (盤中)', 'pre_market': '連線中 (盤前)', 'after_hours': '連線中 (盤後)', 'closed': '休市中', 'fetching': '抓取資料中...', 'rate_limit': 'API 請求頻繁被限制', 'error': '連線錯誤', 'paused': '暫停監控', 'invalid': '無效的股票代碼' };
-                    statusTooltipEl.textContent = statusMap[sd.marketStatus] || '未知狀態';
-                }
+            const status = PostIt.StockAlert.getApiToken() ? sd.marketStatus : 'no_token';
+            if (status) {
+                const indicator = contentEl.querySelector('.market-status-indicator');
+                if (indicator) indicator.className = 'market-status-indicator ' + status;
+                const tooltip = contentEl.querySelector('.market-status-tooltip');
+                if (tooltip) tooltip.textContent = PostIt.StockAlert.statusLabel(status);
             }
 
             if (sd.lastUpdated) {
@@ -1687,15 +1681,14 @@ PostIt.Board = (function () {
                 const trendClass = isUp ? 'up' : 'down';
                 const trendIcon = isUp ? '<i class="fa-solid fa-arrow-trend-up"></i>' : '<i class="fa-solid fa-arrow-trend-down"></i>';
                 const diffStr = diff > 0 ? `+` : ``; // 若小於0已經自帶負號
-                const changeHtml = sd.currentPrice ? 
-                    `<div class="stock-card-price-change ${trendClass}">${trendIcon} ${diffStr}$${diff.toFixed(2)} (${diffStr}${pct.toFixed(2)}%)</div>` : '';
+                const changeHtml = Number.isFinite(sd.priceChange) && Number.isFinite(sd.priceChangePercent) ?
+                    `<div class="stock-card-price-change ${trendClass}">${trendIcon} ${diffStr}$${diff.toFixed(2)} (${diffStr}${pct.toFixed(2)}%)</div>` : '<div class="stock-card-price-change" hidden></div>';
 
                 let statusIndicatorHtml = '';
                 if (typeof PostIt !== 'undefined' && PostIt.StockAlert) {
-                    const statusClass = sd.marketStatus || (PostIt.StockAlert.isMarketOpen() ? 'live' : 'closed');
-                    const statusMap = { 'live': '連線中 (盤中)', 'pre_market': '連線中 (盤前)', 'after_hours': '連線中 (盤後)', 'closed': '休市中', 'fetching': '抓取資料中...', 'rate_limit': 'API 請求頻繁被限制', 'error': '連線錯誤', 'paused': '暫停監控', 'invalid': '無效的股票代碼' };
-                    const statusText = statusMap[statusClass] || '未知狀態';
-                    
+                    const statusClass = PostIt.StockAlert.getApiToken() ? (sd.marketStatus || 'fetching') : 'no_token';
+                    const statusText = PostIt.StockAlert.statusLabel(statusClass);
+
                     let timeStr = '尚未取得更新';
                     if (sd.lastUpdated) {
                         const dt = new Date(sd.lastUpdated);
@@ -1819,7 +1812,7 @@ PostIt.Board = (function () {
 
                 // 正面 HTML
                 const frontHtml = `
-                    <div class="stock-card-front">
+                    <div class="stock-card-front" data-details-time="${Number(sd.detailsUpdatedAt) || 0}">
                         ${watermarkHtml}
                         ${recHtml}
                         <div class="stock-card-header">
@@ -1926,7 +1919,7 @@ PostIt.Board = (function () {
                                 <div class="sc-setting-group" style="margin-bottom:8px;">
                                     <div class="sc-price-wrapper">
                                     <span>$</span>
-                                    <input type="number" class="sc-price-input" id="sc-target-price-${escapeHtml(note.id)}" placeholder="目標價" step="0.01" oninput="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.handlePriceInput(this.closest('.sticky-note').dataset.noteId, this.value, ${Number(sd.currentPrice) || 0})">
+                                    <input type="number" class="sc-price-input" id="sc-target-price-${escapeHtml(note.id)}" placeholder="目標價" step="0.01" oninput="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.handlePriceInput(this.closest('.sticky-note').dataset.noteId, this.value)">
                                 </div>
                             </div>
 
@@ -2081,11 +2074,7 @@ PostIt.Board = (function () {
                 if (stockMatch) {
                     const symbol = stockMatch[1].toUpperCase();
                     // 自動轉換為股票卡片 (強制扶正)
-                    PostIt.Note.updateNote(noteId, { content: symbol, type: 'stock_card', rotation: 0 });
-                    // 通知 StockAlert 抓取 profile & chart 資料
-                    if (typeof PostIt.StockAlert !== 'undefined' && PostIt.StockAlert.fetchCardData) {
-                        PostIt.StockAlert.fetchCardData(noteId, symbol);
-                    }
+                    PostIt.Note.updateNote(noteId, { content: symbol, type: 'stock_card', rotation: 0, stockCardData: null });
                 } else {
                     // 一般更新
                     PostIt.Note.updateContent(noteId, newContent);
@@ -3634,7 +3623,9 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         },
 
-        handlePriceInput(noteId, valStr, currentPrice) {
+        handlePriceInput(noteId, valStr) {
+            const currentPrice = PostIt.Note.getNote(noteId)?.stockCardData?.currentPrice;
+            if (!Number.isFinite(currentPrice)) return;
             const val = parseFloat(valStr);
             if (isNaN(val)) return;
             

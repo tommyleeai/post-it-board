@@ -132,3 +132,39 @@ test('recovers the close once, observes explicit pause, and picks up a newly sav
     await f.advance(0);
     assert.equal(f.nodes.get('n0').textContent, '$111.00');
 });
+
+test('a quote reaches the card while the chart is pending and survives a failed chart', async () => {
+    const f = fixture();
+    const fetchQuote = f.context.fetch;
+    let releaseChart;
+    f.context.fetch = async url => {
+        if (url.includes('/chart?')) return new Promise(resolve => { releaseChart = () => resolve({ ok: false, status: 429 }); });
+        if (url.includes('/profile?')) return { ok: true, json: async () => ({ success: true, name: 'New name' }) };
+        return fetchQuote(url);
+    };
+    assert.equal(await f.stock.fetchCardData('n0', 'SYM0'), true);
+    assert.equal(f.nodes.get('n0').textContent, '$100.00');
+    releaseChart();
+    await new Promise(setImmediate);
+    assert.equal(f.notes.n0.stockCardData.name, 'New name');
+    assert.equal(f.notes.n0.stockCardData.currentPrice, 100);
+    f.context.fetch = async () => ({ ok: false, status: 503 });
+    const previousTime = f.notes.n0.stockCardData.lastUpdated;
+    const messages = [];
+    f.context.PostIt.Board.showToast = (msg, kind) => messages.push(kind);
+    await f.advance(60000);
+    await f.stock.manualRefresh('n0', 'SYM0');
+    assert.equal(messages.at(-1), 'error');
+    assert.equal(f.notes.n0.stockCardData.lastUpdated, previousTime);
+});
+
+test('an old quote response cannot change a switched board', async () => {
+    const f = fixture();
+    let reply;
+    f.context.fetch = () => new Promise(resolve => { reply = resolve; });
+    const pending = f.stock.poll();
+    f.stock.cleanup();
+    reply({ ok: true, json: async () => ({ quotes: { SYM0: { price: 777 } } }) });
+    assert.equal(await pending, false);
+    assert.equal(f.notes.n0.stockCardData.currentPrice, 42);
+});
