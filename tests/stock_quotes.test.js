@@ -86,3 +86,49 @@ test('polls every ticker in bounded batches and keeps the displayed price on the
     assert.equal(f.nodes.get('n0').textContent, '$109.00');
     assert.equal(f.notes.n0.stockCardData.currentPrice, 109);
 });
+
+test('a late board starts a single quote loop in premarket and resumes on returning to the tab', async () => {
+    const f = fixture(0);
+    f.setTime('2026-12-01T12:00:00Z');
+    f.stock.init();
+    await f.advance(9000);
+    f.add('n0', 'SYM0');
+    f.stock.onBoardUpdate();
+    await f.advance(0);
+    assert.equal(f.nodes.get('n0').textContent, '$100.00');
+    f.prices.set('SYM0', 105);
+    f.stock.onBoardUpdate();
+    await f.advance(300000);
+    assert.equal(f.nodes.get('n0').textContent, '$105.00');
+    assert.equal(f.calls.length, 2);
+    f.prices.set('SYM0', 108);
+    await f.advance(65000);
+    f.listeners.visibilitychange();
+    await f.advance(0);
+    assert.equal(f.nodes.get('n0').textContent, '$108.00');
+    f.stock.cleanup();
+    await f.advance(600000);
+    assert.equal(f.calls.length, 3);
+});
+
+test('recovers the close once, observes explicit pause, and picks up a newly saved token', async () => {
+    const f = fixture();
+    f.setTime('2026-12-05T15:00:00Z');
+    f.stock.onBoardUpdate();
+    await f.advance(300000);
+    assert.equal(f.calls.length, 1);
+    f.stock.setAfterHoursFreq('none');
+    f.stock.onBoardUpdate();
+    await f.advance(600000);
+    assert.equal(f.calls.length, 1);
+    f.stock.cleanup();
+    f.setTime('2026-12-07T15:00:00Z');
+    f.storage.delete('stockAlert_apiToken');
+    f.stock.onBoardUpdate();
+    await f.advance(0);
+    assert.equal(f.calls.length, 1);
+    f.prices.set('SYM0', 111);
+    f.stock.setApiToken('fixture');
+    await f.advance(0);
+    assert.equal(f.nodes.get('n0').textContent, '$111.00');
+});

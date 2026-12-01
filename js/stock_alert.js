@@ -29,7 +29,7 @@ PostIt.StockAlert = (function () {
         return localStorage.getItem(STORAGE_KEY_FREQ_MARKET) || '1min';
     }
     function getAfterHoursFreq() {
-        return localStorage.getItem(STORAGE_KEY_FREQ_AFTER) || 'none';
+        return localStorage.getItem(STORAGE_KEY_FREQ_AFTER) || '5min';
     }
     function getApiToken() {
         const token = localStorage.getItem(STORAGE_KEY_TOKEN);
@@ -45,11 +45,13 @@ PostIt.StockAlert = (function () {
     }
     function setApiToken(token) {
         const trimmed = (token || '').trim();
+        if (trimmed === getApiToken()) return;
         if (!trimmed) {
             localStorage.removeItem(STORAGE_KEY_TOKEN);
         } else {
             localStorage.setItem(STORAGE_KEY_TOKEN, trimmed);
         }
+        restartPolling();
     }
 
     // --- 取得美東時間（自動處理 DST）---
@@ -101,8 +103,9 @@ PostIt.StockAlert = (function () {
     }
 
     // --- 取得當前應使用的輪詢間隔 ---
-    function getCurrentInterval() {
-        const freq = isMarketOpen() ? getMarketFreq() : getAfterHoursFreq();
+    function getCurrentInterval(phase) {
+        if (phase === 'closed' && !localStorage.getItem(STORAGE_KEY_FREQ_AFTER)) return 0;
+        const freq = phase === 'market' ? getMarketFreq() : getAfterHoursFreq();
         return FREQ_OPTIONS[freq] || 0;
     }
 
@@ -510,102 +513,75 @@ PostIt.StockAlert = (function () {
     }
 
     // --- 啟動/停止 ---
+    let targetsKey = '';
+    let lastAttempt = 0;
+    let polling = false;
+
     function startPolling() {
-        stopPolling();
-        if (getCurrentInterval() <= 0) return;
+        if (isRunning || !getActiveAlerts().length) return;
         isRunning = true;
         const generation = pollGeneration;
-        poll().finally(() => scheduleNextPoll(generation));
-
-        const freqLabel = isMarketOpen() ? getMarketFreq() : getAfterHoursFreq();
-        const interval = getCurrentInterval();
-        console.log(`[StockAlert] 輪詢啟動，頻率: ${freqLabel}，間隔: ${interval / 1000}s`);
-    }
-
-    function scheduleNextPoll(generation) {
-        if (!isRunning || generation !== pollGeneration) return;
-        const interval = getCurrentInterval();
-        if (interval <= 0) {
-            console.log('[StockAlert] 輪詢已關閉 (freq=none)');
-            isRunning = false;
-            return;
+        let lastPhase;
+        let due = 0;
+        async function tick() {
+            if (generation !== pollGeneration) return;
+            const phase = getMarketPhase();
+            const interval = getCurrentInterval(phase);
+            const phaseChanged = phase !== lastPhase;
+            lastPhase = phase;
+            try {
+                const readClose = phase === 'closed' && phaseChanged && getAfterHoursFreq() !== 'none';
+                if ((interval && (phaseChanged || Date.now() >= due)) || readClose) {
+                    lastAttempt = Date.now();
+                    polling = true;
+                    const targets = getActiveAlerts();
+                    await poll(interval ? targets : targets.filter(a => a.alertId === 'quote_only'));
+                    due = Date.now() + interval;
+                }
+            } catch (error) {
+                console.warn('[StockAlert] 報價更新失敗，將自動重試', error);
+                due = Date.now() + (interval || 60000);
+            } finally {
+                if (generation === pollGeneration) {
+                    polling = false;
+                    // Check for a session change even when recurring quotes are paused.
+                    const delay = interval ? Math.min(60000, Math.max(1, due - Date.now())) : 60000;
+                    pollTimer = setTimeout(tick, delay);
+                }
+            }
         }
-        pollTimer = setTimeout(async () => {
-            if (!isRunning) return;
-            await poll();
-            scheduleNextPoll(generation); // 遞迴：每次 poll 完成後重新計算間隔
-        }, interval);
+        pollTimer = setTimeout(tick, 0);
     }
 
     function stopPolling() {
         pollGeneration++;
-        if (pollTimer) {
-            clearTimeout(pollTimer);
-            pollTimer = null;
-        }
+        clearTimeout(pollTimer);
+        pollTimer = null;
         isRunning = false;
+        polling = false;
     }
 
     function restartPolling() {
-        if (getActiveAlerts().length > 0) {
-            startPolling();
-        } else {
-            stopPolling();
-        }
+        stopPolling();
+        startPolling();
     }
 
-    // --- 初始化（由 board_v2.js 呼叫）---
-    let _lastMarketState = null; // 追蹤盤中⇆盤後狀態切換
+    function onBoardUpdate() {
+        const targets = getActiveAlerts();
+        const key = JSON.stringify(targets.map(a => [a.noteId, a.symbol, a.alertId]));
+        if (key === targetsKey) return;
+        targetsKey = key;
+        restartPolling();
+    }
 
     function init() {
-        console.log('[StockAlert] 初始化股價監控引擎');
-        // 每 30 秒檢查：新增/移除 alert、市場狀態切換
-        setInterval(() => {
-            const currentMarketState = isMarketOpen();
-
-            // 偵測盤中⇆盤後切換，自動重啟 polling 以套用新頻率
-            if (_lastMarketState !== null && _lastMarketState !== currentMarketState) {
-                console.log(`[StockAlert] 市場狀態切換: ${_lastMarketState ? '盤中→盤後' : '盤後→盤中'}，重啟輪詢`);
-                if (isRunning) {
-                    restartPolling();
-                }
-            }
-            _lastMarketState = currentMarketState;
-
-            // 原有邏輯：有 alert 但沒在跑就啟動，沒 alert 但在跑就停止
-            const alerts = getActiveAlerts();
-            if (alerts.length > 0 && !isRunning) {
-                startPolling();
-            } else if (alerts.length === 0 && isRunning) {
-                stopPolling();
-            }
-        }, 30000);
-
-        // 初始啟動
-        _lastMarketState = isMarketOpen();
-        if (getActiveAlerts().length > 0) {
-            startPolling();
+        function resume() {
+            if (isRunning && !polling && Date.now() - lastAttempt >= 60000) restartPolling();
         }
-
-        // 開機自動刷新所有股票卡片 (不管有無設定監控)，確保每次開啟網頁都是最新資料
-        setTimeout(() => {
-            if (typeof PostIt.Note !== 'undefined') {
-                const notes = PostIt.Note.getCache();
-                let delay = 0; // 錯開請求時間，避免瞬間打爆 API Rate Limit 導致卡片讀不出資料
-                Object.values(notes).forEach(n => {
-                    if (n.type === 'stock_card') {
-                        const symbol = (n.stockCardData && n.stockCardData.symbol) || String(n.content).trim().toUpperCase();
-                        if (symbol) {
-                            // 只有在資料嚴重缺漏時，才去重新拉 profile 與 chart API，不然一般只需靠 poll() 更新股價即可
-                            if (!n.stockCardData || !n.stockCardData.prices || n.stockCardData.prices.length === 0) {
-                                setTimeout(() => fetchCardData(n.id, symbol), delay);
-                                delay += 800; // 每張卡片錯開 0.8 秒
-                            }
-                        }
-                    }
-                });
-            }
-        }, 3000); // 延遲 3 秒等待 Yjs 初始化完畢
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') resume();
+        });
+        window.addEventListener('online', resume);
     }
 
     // --- 除錯 ---
@@ -628,6 +604,7 @@ PostIt.StockAlert = (function () {
     }
 
     function cleanup() {
+        targetsKey = '';
         stopPolling();
     }
 
@@ -820,7 +797,7 @@ PostIt.StockAlert = (function () {
     }
 
     return {
-        init, cleanup, debug, poll,
+        init, cleanup, onBoardUpdate, debug, poll,
         startPolling, stopPolling,
         setMarketFreq, setAfterHoursFreq, setApiToken,
         getMarketFreq, getAfterHoursFreq, getApiToken,

@@ -755,6 +755,8 @@ PostIt.Board = (function () {
             pendingRemovals.set(el, setTimeout(() => el.remove(), 300));
         });
 
+        PostIt.StockAlert?.onBoardUpdate();
+
         // 更新計數
         updateNoteCount();
 
