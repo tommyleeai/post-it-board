@@ -22,15 +22,22 @@ PostIt.Auth = (function () {
             // ⚠️ 必須 await 等待完成，否則 saveProfile 的 Firestore 寫入會污染
             //    Settings.load() 的延遲補償快取 (Latency-compensated snapshot)，
             //    導致 get() 拿到不含 settings 欄位的快照 → boardBgImage 掉回空字串
-            if (user && !sessionStorage.getItem('profileSaved')) {
-                await saveProfile(user);
-                sessionStorage.setItem('profileSaved', 'true');
+            if (user && sessionStorage.getItem('profileSaved') !== user.uid) {
+                if (await saveProfile(user) && currentUser === user) sessionStorage.setItem('profileSaved', user.uid);
             }
 
+            if (currentUser !== user) return;
             updateAdminEntry(user);
 
             if (onAuthChangeCallback) {
-                onAuthChangeCallback(user);
+                try {
+                    await onAuthChangeCallback(user);
+                } catch (error) {
+                    if (currentUser !== user) return;
+                    console.error('[Auth] 白板初始化失敗', error);
+                    window.updateLoader?.(100, '白板載入失敗');
+                    PostIt.Board.showToast('白板載入失敗，請確認網路後重新整理', 'error');
+                }
             }
         });
 
@@ -91,6 +98,7 @@ PostIt.Auth = (function () {
             if (db && PostIt.AdminAccess) {
                 await PostIt.AdminAccess.loadAdminEmails(db);
             }
+            if (currentUser !== user) return;
             btn.classList.toggle('hidden', !PostIt.AdminAccess || !PostIt.AdminAccess.isAdmin(user.email));
         } catch (e) {
             console.warn('[Auth] 管理員入口判斷失敗:', e.message);
@@ -108,6 +116,7 @@ PostIt.Auth = (function () {
                 photoURL: user.photoURL || '',
                 lastLogin: firebase.firestore.FieldValue.serverTimestamp()
             }, { merge: true });
+            return true;
         } catch (err) {
             console.warn('[Auth] 儲存 profile 失敗:', err);
         }

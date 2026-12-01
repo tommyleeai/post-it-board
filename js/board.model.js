@@ -40,25 +40,25 @@ PostIt.BoardModel = (function () {
         const defaultBoardId = getDefaultBoardId();
         const defaultBoardRef = ref.doc(defaultBoardId);
 
-        let docExists = false;
+        let defaultBoard;
         try {
-            const doc = await defaultBoardRef.get();
-            docExists = doc.exists;
+            defaultBoard = await defaultBoardRef.get();
         } catch (e) {
+            if (e.code !== 'permission-denied') throw e;
             // Firestore rules will throw 'permission denied' if the document doesn't exist 
             // because `resource.data.members` evaluates to an error when resource is null.
             // We can safely assume it doesn't exist and attempt to create it.
             console.warn('[BoardModel] 無法讀取預設白板 (可能是尚未建立被規則阻擋):', e.message);
         }
 
-        if (!docExists) {
+        if (!defaultBoard?.exists) {
             try {
                 await defaultBoardRef.set({
                     ...DEFAULT_BOARD,
                     ownerId: uid,
-                    members: [uid], // 加入自己到成員列表以利查詢
+                    members: firebase.firestore.FieldValue.arrayUnion(uid),
                     createdAt: firebase.firestore.FieldValue.serverTimestamp()
-                });
+                }, { merge: true });
                 console.log('[BoardModel] 已建立預設白板');
             } catch (createErr) {
                 console.error('[BoardModel] 建立預設白板失敗:', createErr);
@@ -80,75 +80,30 @@ PostIt.BoardModel = (function () {
                 const newBoardRef = ref.doc(newBoardId);
                 
                 // 檢查是否已遷移過：看白板主文件是否存在，如果存在再看 notes 是否為空
-                let newBoardExists = false;
+                let existing;
                 try {
-                    const newBoardSnap = await newBoardRef.get();
-                    newBoardExists = newBoardSnap.exists;
-                } catch (e) {
-                    // 如果文件不存在，Firestore Rules 可能會拋出權限錯誤
+                    existing = await newBoardRef.get();
+                } catch (error) {
+                    if (error.code !== 'permission-denied') throw error;
                 }
-                
-                let isMigrated = false;
-                if (newBoardExists) {
-                    const doc = await newBoardRef.get();
-                    if (doc.exists && doc.data().v2_migrated_to_v3) {
-                        isMigrated = true;
-                    }
+                if (existing?.data()?.v2_migrated_to_v3) continue;
+                if (!existing?.exists) {
+                    await newBoardRef.set({
+                        ...DEFAULT_BOARD, ...oldBoardDoc.data(), ownerId: uid,
+                        members: firebase.firestore.FieldValue.arrayUnion(uid)
+                    }, { merge: true });
                 }
-                
-                if (!isMigrated) {
-                    // 檢查舊的是否真的有資料
-                    const oldNotesSnap = await userRef.collection('boards').doc(oldBoardId).collection('notes').limit(1).get();
-                    if (!oldNotesSnap.empty) {
-                        console.log(`[BoardModel] 偵測到 v2.1 舊白板 ${oldBoardId}，開始遷移...`);
-                        const oldData = oldBoardDoc.data();
-                        await newBoardRef.set({
-                            ...DEFAULT_BOARD,
-                            ...oldData,
-                            ownerId: uid,
-                            members: [uid],
-                            v2_migrated_to_v3: true
-                        }, { merge: true });
-                        
-                        await migrateOldData(userRef.collection('boards').doc(oldBoardId), newBoardRef);
-                    } else if (newBoardExists) {
-                        // 如果舊的沒資料，但也把標記補上避免下次又檢查
-                        await newBoardRef.set({ v2_migrated_to_v3: true }, { merge: true });
-                    }
-                }
+                await migrateOldData(oldBoardDoc.ref, newBoardRef);
+                await newBoardRef.update({ v2_migrated_to_v3: true });
             }
         }
         
         // 2. 檢查 V1 殘留的 postit_notes (使用專屬標記判斷是否搬移過，不再因為 V2 有資料就放棄 V1)
-        let v1Migrated = false;
-        try {
-            const doc = await defaultBoardRef.get();
-            if (doc.exists && doc.data().v1_migrated_to_v3) {
-                v1Migrated = true;
-            }
-        } catch (e) {
-            console.warn('[BoardModel] 檢查 V1 遷移標記失敗', e);
+        if (!defaultBoard?.data()?.v1_migrated_to_v3) {
+            await migrateV1Data(userRef, defaultBoardRef);
+            await defaultBoardRef.update({ v1_migrated_to_v3: true });
         }
 
-        if (!v1Migrated) {
-            const v1OldNotesSnap = await userRef.collection('postit_notes').limit(1).get();
-            if (!v1OldNotesSnap.empty) {
-                console.log('[BoardModel] 偵測到 v1 舊資料，開始遷移至共用區...');
-                await migrateV1Data(userRef, defaultBoardRef);
-            }
-            // 標記為已遷移，避免重複搬家
-            try {
-                await defaultBoardRef.set({ v1_migrated_to_v3: true }, { merge: true });
-            } catch (e) {
-                console.warn('[BoardModel] 寫入 V1 遷移標記失敗', e);
-            }
-        }
-
-        // 提前從 localStorage 恢復 activeBoardId，避免 Note.subscribe() 的時序競爭
-        if (!activeBoardId) {
-            const saved = localStorage.getItem(STORAGE_KEY);
-            activeBoardId = saved || defaultBoardId;
-        }
     }
 
     // -------- 從舊路徑遷移資料到 boards/{bid} --------
@@ -195,7 +150,7 @@ PostIt.BoardModel = (function () {
             }
         } catch (error) {
             console.error('[BoardModel] 遷移失敗:', error);
-            PostIt.Board.showToast('資料遷移時發生錯誤', 'error');
+            throw error;
         }
     }
 
@@ -241,7 +196,7 @@ PostIt.BoardModel = (function () {
             }
         } catch (error) {
             console.error('[BoardModel] v1 遷移失敗:', error);
-            PostIt.Board.showToast('資料遷移時發生錯誤', 'error');
+            throw error;
         }
     }
 
@@ -264,6 +219,7 @@ PostIt.BoardModel = (function () {
         // 查詢自己有參與的白板 (利用 members array-contains)
         unsubscribe = ref.where('members', 'array-contains', uid)
             .onSnapshot((snapshot) => {
+            if (PostIt.Auth.getUid() !== uid) return;
             let tempBoards = [];
             snapshot.forEach((doc) => {
                 tempBoards.push({ id: doc.id, ...doc.data() });
@@ -276,18 +232,21 @@ PostIt.BoardModel = (function () {
                 boardsCache[board.id] = board;
             });
 
-            // 若尚未設定 activeBoardId，從 localStorage 讀取或預設
-            if (!activeBoardId) {
-                const saved = localStorage.getItem(STORAGE_KEY);
-                if (saved && boardsCache[saved]) {
-                    activeBoardId = saved;
-                } else {
-                    activeBoardId = getDefaultBoardId();
+            if (!boardsCache[activeBoardId]) {
+                const saved = localStorage.getItem(STORAGE_KEY + '_' + uid) || localStorage.getItem(STORAGE_KEY);
+                const next = boardsCache[saved] ? saved : (boardsCache[getDefaultBoardId()] ? getDefaultBoardId() : tempBoards[0]?.id);
+                if (next) setActive(next);
+                else if (activeBoardId) {
+                    activeBoardId = null;
+                    onSwitchCallback?.(null);
                 }
             }
 
             if (onUpdate) onUpdate(boardsCache, activeBoardId);
         }, (error) => {
+            if (uid !== PostIt.Auth.getUid()) return;
+            PostIt.Board.showToast('無法載入白板清單，請重新整理後再試', 'error');
+            window.updateLoader?.(100, '無法載入白板清單');
             console.error('[BoardModel] Firestore 訂閱錯誤:', error);
         });
     }
@@ -298,7 +257,7 @@ PostIt.BoardModel = (function () {
             unsubscribe = null;
         }
         boardsCache = {};
-        // 注意：不清除 activeBoardId，避免覆蓋 ensureDefault() 已恢復的值
+        activeBoardId = null;
     }
 
     // -------- 建立新白板 --------
@@ -325,6 +284,8 @@ PostIt.BoardModel = (function () {
 
         try {
             const docRef = await ref.add(boardData);
+            if (uid !== PostIt.Auth.getUid()) return null;
+            boardsCache[docRef.id] = { ...boardData, id: docRef.id };
             console.log('[BoardModel] 白板已建立:', docRef.id);
             return docRef.id;
         } catch (error) {
@@ -341,8 +302,11 @@ PostIt.BoardModel = (function () {
 
         try {
             await ref.doc(boardId).update(data);
+            return true;
         } catch (error) {
             console.error('[BoardModel] 更新白板失敗:', error);
+            PostIt.Board.showToast('白板更新失敗', 'error');
+            return false;
         }
     }
 
@@ -366,7 +330,8 @@ PostIt.BoardModel = (function () {
             }
 
             // 先手動將資料寫入 cache，確保 setActive 時能順利通過檢查
-            boardsCache[boardId] = { id: doc.id, ...doc.data() };
+            if (uid !== PostIt.Auth.getUid()) return false;
+            boardsCache[boardId] = { ...doc.data(), id: doc.id };
 
             // 切換過去
             setActive(boardId);
@@ -391,7 +356,7 @@ PostIt.BoardModel = (function () {
         if (!ref || !uid) return;
 
         const boardData = boardsCache[boardId];
-        if (boardData && boardData.ownerId !== uid) {
+        if (!boardData || boardData.ownerId !== uid) {
             PostIt.Board.showToast('只有擁有者可以刪除此白板', 'error');
             return;
         }
@@ -401,23 +366,14 @@ PostIt.BoardModel = (function () {
             const db = PostIt.Firebase.getDb();
             const boardRef = db.collection('boards').doc(boardId);
 
-            // 刪除 notes
-            const notesSnap = await boardRef.collection('notes').get();
-            const batch1 = db.batch();
-            notesSnap.forEach(doc => batch1.delete(doc.ref));
-            await batch1.commit();
-
-            // 刪除 archived
-            const archivedSnap = await boardRef.collection('archived').get();
-            const batch2 = db.batch();
-            archivedSnap.forEach(doc => batch2.delete(doc.ref));
-            await batch2.commit();
-
-            // 刪除 meta
-            const metaSnap = await boardRef.collection('meta').get();
-            const batch3 = db.batch();
-            metaSnap.forEach(doc => batch3.delete(doc.ref));
-            await batch3.commit();
+            for (const name of ['notes', 'archived', 'meta']) {
+                const snapshot = await boardRef.collection(name).get();
+                for (const chunk of chunkArray(snapshot.docs, 400)) {
+                    const batch = db.batch();
+                    chunk.forEach(doc => batch.delete(doc.ref));
+                    await batch.commit();
+                }
+            }
 
             // 最後刪除白板文件本身
             await boardRef.delete();
@@ -437,9 +393,9 @@ PostIt.BoardModel = (function () {
 
     // -------- 切換白板 --------
     function setActive(boardId) {
-        if (!boardsCache[boardId]) return;
+        if (!boardsCache[boardId] || activeBoardId === boardId) return;
         activeBoardId = boardId;
-        localStorage.setItem(STORAGE_KEY, boardId);
+        localStorage.setItem(STORAGE_KEY + '_' + PostIt.Auth.getUid(), boardId);
 
         if (onSwitchCallback) {
             onSwitchCallback(boardId);
@@ -452,7 +408,7 @@ PostIt.BoardModel = (function () {
     }
 
     // -------- Getters --------
-    function getActive() { return activeBoardId || getDefaultBoardId(); }
+    function getActive() { return activeBoardId; }
     function getBoard(id) { return boardsCache[id] || null; }
     function getAll() { return boardsCache; }
     function getCount() { return Object.keys(boardsCache).length; }

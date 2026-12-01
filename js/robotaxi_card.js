@@ -117,7 +117,7 @@ PostIt.RobotaxiCard = (function () {
                 ${status === 'error' ? `<div class="robotaxi-card-error">${lastError || '無法取得最新資料，保留上次結果'}</div>` : ''}
                 <div class="robotaxi-card-footer">
                     <a href="${SOURCE_URL}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">Robotaxi Tracker <i class="fa-solid fa-arrow-up-right-from-square"></i></a>
-                    <button type="button" title="立即更新" aria-label="立即更新 Robotaxi Active" onclick="event.stopPropagation(); PostIt.RobotaxiCard.refresh(true)">
+                    <button type="button" title="立即更新" aria-label="立即更新 Robotaxi Active" onclick="event.stopPropagation(); PostIt.RobotaxiCard.refresh()">
                         <i class="fa-solid fa-rotate ${status === 'loading' ? 'fa-spin' : ''}"></i>
                     </button>
                 </div>
@@ -135,8 +135,8 @@ PostIt.RobotaxiCard = (function () {
         });
     }
 
-    async function refresh(force = false) {
-        if (inFlight && !force) return inFlight;
+    async function refresh() {
+        if (inFlight) return inFlight;
         status = 'loading';
         lastError = '';
         applyToCards();
@@ -173,7 +173,7 @@ PostIt.RobotaxiCard = (function () {
         if (existing) {
             PostIt.Note.updatePosition(existing.id, existing.x, existing.y, PostIt.Drag.getMaxZIndex() + 1);
             PostIt.Board.showToast('Robotaxi Active 卡牌已經在目前白板上', 'info');
-            refresh(true);
+            refresh();
             return existing.id;
         }
 
@@ -187,7 +187,7 @@ PostIt.RobotaxiCard = (function () {
         if (noteId) {
             PostIt.Note.updateNote(noteId, { rotation: 0 });
             PostIt.Board.showToast('已新增 Robotaxi Active 卡牌', 'success');
-            refresh(true);
+            refresh();
         }
         return noteId;
     }
@@ -198,5 +198,10 @@ PostIt.RobotaxiCard = (function () {
         timer = setInterval(refresh, REFRESH_MS);
     }
 
-    return { init, refresh, render, createCard, calculate };
+    function stop() {
+        clearInterval(timer);
+        timer = null;
+    }
+
+    return { init, stop, refresh, render, createCard, calculate };
 })();

@@ -638,13 +638,4 @@ PostIt.DealNotifier = (function () {
     };
 })();
 
-// 頁面載入後，初始化拖曳按鈕，並延遲5秒自動啟動雷達
-window.addEventListener('load', () => {
-    PostIt.DealNotifier.init();
-
-    setTimeout(() => {
-        if (PostIt.Auth && PostIt.Auth.getUid()) {
-            PostIt.DealNotifier.start();
-        }
-    }, 5000);
-});
+window.addEventListener('load', () => PostIt.DealNotifier.init());

@@ -15,7 +15,8 @@ PostIt.Board = (function () {
         if (window.updateLoader) window.updateLoader(30, '驗證登入狀態...');
         // 初始化 Firebase
         if (!PostIt.Firebase.init()) {
-            showToast('系統初始化失敗', 'error');
+            window.updateLoader?.(100, '系統初始化失敗');
+            showToast('系統初始化失敗，請重新整理後再試', 'error');
             return;
         }
 
@@ -60,6 +61,7 @@ PostIt.Board = (function () {
 
             // 載入帳號設定
             await PostIt.Settings.load();
+            if (PostIt.Auth.getUser() !== user) return;
 
             // 套用白板背景
             const bgUrl = PostIt.Settings.getAccountSettings().boardBgImage;
@@ -69,6 +71,7 @@ PostIt.Board = (function () {
             // 初始化多白板系統
             if (typeof PostIt.BoardModel !== 'undefined') {
                 await PostIt.BoardModel.ensureDefault();
+                if (PostIt.Auth.getUser() !== user) return;
                 PostIt.BoardModel.onSwitch(onBoardSwitch);
                 PostIt.BoardModel.subscribe(renderSidebar);
 
@@ -86,12 +89,11 @@ PostIt.Board = (function () {
 
             // 訂閱筆記
             if (window.updateLoader) window.updateLoader(70, '連接即時協作引擎...');
-            PostIt.Note.subscribe(renderNotes, renderOnlineUsers);
+            if (PostIt.Auth.getUser() !== user) return;
+            PostIt.DealNotifier?.start();
             initCloudStorageIndicator();
             if (typeof PostIt.RobotaxiCard !== 'undefined') PostIt.RobotaxiCard.init();
 
-            // 啟提圖釘連線系統
-            if (typeof PostIt.Connect !== 'undefined') PostIt.Connect.start();
 
             // 啟動更新日誌模組 (檢查是否需要自動顯示)
             if (typeof PostIt.Changelog !== 'undefined') PostIt.Changelog.init();
@@ -105,6 +107,11 @@ PostIt.Board = (function () {
 
             // 清除白板與全域鬧鐘
             if(typeof PostIt.Alarm !== 'undefined') PostIt.Alarm.cleanup();
+            PostIt.BoardModel.cleanup();
+            PostIt.Connect.stop();
+            PostIt.DealNotifier?.stop();
+            PostIt.RobotaxiCard?.stop();
+            PostIt.StockAlert?.cleanup();
             cleanupCloudStorageIndicator();
             PostIt.Note.cleanup();
             clearBoard();
@@ -2497,6 +2504,7 @@ PostIt.Board = (function () {
             svgEl.querySelectorAll('[data-conn-id]').forEach(g => g.remove());
         }
 
+        if (!boardId) { PostIt.Connect.stop(); return; }
         // 3. 重新訂閱新白板的資料
         PostIt.Note.subscribe(renderNotes, renderOnlineUsers);
 
@@ -3481,7 +3489,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (PostIt.Board._editingBoardId) {
                 // 更新
-                await PostIt.BoardModel.update(PostIt.Board._editingBoardId, { name, icon, color });
+                if (!await PostIt.BoardModel.update(PostIt.Board._editingBoardId, { name, icon, color })) return;
                 PostIt.Board.showToast('白板已更新 ✅', 'success');
             } else {
                 // 新增

@@ -49,6 +49,7 @@ PostIt.Settings = (function () {
         try {
             const db = PostIt.Firebase.getDb();
             const doc = await db.collection('users').doc(uid).get();
+            if (uid !== PostIt.Auth.getUid()) return;
             if (doc.exists && doc.data().settings) {
                 accountSettings = { ...DEFAULTS, ...doc.data().settings };
             } else {
@@ -69,6 +70,8 @@ PostIt.Settings = (function () {
             }
             console.log('[Settings] 帳號設定已載入:', accountSettings);
         } catch (error) {
+            if (uid !== PostIt.Auth.getUid()) return;
+            dealRadarAuthorized = null;
             console.error('[Settings] 載入設定失敗:', error);
             accountSettings = { ...DEFAULTS };
         }

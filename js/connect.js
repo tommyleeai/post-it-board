@@ -54,11 +54,17 @@ PostIt.Connect = (function () {
     }
 
     // -------- 登入後呼叫：訂閱 Firestore 連線資料 --------
-    function start() {
+    function stop() {
         if (unsubscribeConnections) {
             unsubscribeConnections();
             unsubscribeConnections = null;
         }
+        pairs = [];
+        exitPinMode();
+    }
+
+    function start() {
+        stop();
         loadConnections();
     }
 
@@ -73,7 +79,7 @@ PostIt.Connect = (function () {
     // -------- 退出圖釘模式 --------
     function exitPinMode() {
         pinModeActive = false;
-        fabPin.classList.remove('active');
+        fabPin?.classList.remove('active');
         document.body.classList.remove('pin-mode');
         if (cursorEl) cursorEl.style.display = 'none';
 
@@ -389,5 +395,5 @@ PostIt.Connect = (function () {
     // -------- Getters --------
     function isPinModeActive() { return pinModeActive; }
 
-    return { init, start, exitPinMode, isPinModeActive, handleNotePin };
+    return { init, start, stop, exitPinMode, isPinModeActive, handleNotePin };
 })();

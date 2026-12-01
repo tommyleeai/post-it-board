@@ -558,6 +558,7 @@ PostIt.StockAlert = (function () {
     // --- 啟動/停止 ---
     function startPolling() {
         stopPolling();
+        if (getCurrentInterval() <= 0) return;
         isRunning = true;
         // 立即查一次
         poll();
@@ -891,12 +892,3 @@ PostIt.StockAlert = (function () {
         FREQ_OPTIONS, manualRefresh, testApiToken
     };
 })();
-
-// 頁面載入後延遲 5 秒自動初始化（等 Yjs 同步完成）
-if (typeof window !== 'undefined') {
-    window.addEventListener('load', () => {
-        setTimeout(() => {
-            if (PostIt.StockAlert) PostIt.StockAlert.init();
-        }, 5000);
-    });
-}
