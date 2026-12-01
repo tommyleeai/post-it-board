@@ -1332,35 +1332,8 @@ PostIt.Board = (function () {
             const alerts = PostIt.Note.stockAlertsFor(note);
             const watchingAlerts = alerts.filter(a => a.status === 'watching');
             
-            let alertBtnHtml = '';
-            if (watchingAlerts.length === 1) {
-                const alertData = watchingAlerts[0];
-                const targetPrice = alertData.targetPrice || '';
-                const condition = alertData.condition || '>=';
-                const condIcon = condition === '>=' ? '📈' : '📉';
-                const condText = condition === '>=' ? '漲破' : '跌破';
-                const btnClass = condition === '>=' ? 'alert-up' : 'alert-down';
-                let optIcons = '<i class="fa-solid fa-gear" style="margin-right:6px;" title="修改設定"></i>';
-                if (alertData.options?.sound !== false || alertData.options?.tts !== false) optIcons += '<i class="fa-solid fa-volume-high" style="margin-right:6px;" title="鈴聲/語音"></i>';
-                if (alertData.options?.toast !== false) optIcons += '<i class="fa-solid fa-message" title="彈出通知"></i>';
-
-                alertBtnHtml = `
-                <button class="stock-card-active-alert-btn ${btnClass}" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.openFocusMode(this.closest('.sticky-note').dataset.noteId, event)">
-                    <span style="display:flex; align-items:center; gap:6px;"><i class="fa-solid fa-bell"></i> 監控中: ${condIcon} ${condText} $${escapeHtml(targetPrice)}</span>
-                    <span style="opacity:0.9; font-size:0.9em; font-weight:normal;">${optIcons}</span>
-                </button>`;
-            } else if (watchingAlerts.length > 1) {
-                alertBtnHtml = `
-                <button class="stock-card-active-alert-btn alert-up" style="background: linear-gradient(135deg, #10b981 0%, #3b82f6 100%);" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.openFocusMode(this.closest('.sticky-note').dataset.noteId, event)">
-                    <span style="display:flex; align-items:center; gap:6px;"><i class="fa-solid fa-bell"></i> 監控中: ${watchingAlerts.length} 個警報條件</span>
-                    <span style="opacity:0.9; font-size:0.9em; font-weight:normal;"><i class="fa-solid fa-list-ul"></i></span>
-                </button>`;
-            }
-
-            const alertWrapperEl = contentEl.querySelector('.stock-card-alert-wrapper');
-            if (alertWrapperEl) {
-                alertWrapperEl.innerHTML = alertBtnHtml;
-            }
+            const alertLabel = contentEl.querySelector('.stock-card-alert-label');
+            if (alertLabel) alertLabel.textContent = stockAlertLabel(watchingAlerts);
 
             let alertsListHtml = '';
             if (alerts.length > 0) {
@@ -1392,15 +1365,6 @@ PostIt.Board = (function () {
                 listContainerEl.innerHTML = alertsListHtml;
             }
 
-            const chartContainer = contentEl.querySelector('.stock-card-chart-container');
-            if (chartContainer) {
-                const oldBtn = chartContainer.querySelector('.stock-card-set-alert-btn');
-                if (watchingAlerts.length === 0 && !oldBtn) {
-                     chartContainer.insertAdjacentHTML('beforeend', `<button class="stock-card-set-alert-btn" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.openFocusMode(this.closest('.sticky-note').dataset.noteId, event)">🔔 設定警報</button>`);
-                } else if (watchingAlerts.length > 0 && oldBtn) {
-                     oldBtn.remove();
-                }
-            }
         }
 
         // 套用字型樣式
@@ -1594,6 +1558,13 @@ PostIt.Board = (function () {
     }, 1000);
 
     // ======== 渲染不同類型的內容 ========
+    function stockAlertLabel(watching) {
+        if (!watching.length) return '設定警報';
+        if (watching.length > 1) return watching.length + ' 個警報';
+        const alert = watching[0];
+        return (alert.condition === '<=' ? '跌破 $' : '漲破 $') + alert.targetPrice + ' 提醒';
+    }
+
     function renderContentText(note, parsedImageUrl, extractedYtUrl) {
         const content = note.content || (note.type === 'stock_card' && note.stockCardData?.symbol);
         if (!content) return '';
@@ -1767,66 +1738,26 @@ PostIt.Board = (function () {
                     pulseDotTop = `${y.toFixed(1)}px`;
                 }
 
-                const logoHtml = sd.logo ? `<img src="${escapeHtml(sd.logo)}" class="stock-card-logo" alt="${escapeHtml(symbol)}">` : `<div class="stock-card-logo"></div>`;
-                const watermarkHtml = sd.logo ? `<div style="position:absolute; top:0; left:0; width:100%; height:100%; overflow:hidden; border-radius:16px; pointer-events:none; z-index:0;"><img src="${escapeHtml(sd.logo)}" class="stock-card-watermark" alt="watermark"></div>` : '';
+                const logoHtml = sd.logo ? `<img src="${escapeHtml(sd.logo)}" class="stock-card-logo" alt="${escapeHtml(symbol)}">` : '';
 
                 const alerts = PostIt.Note.stockAlertsFor(note);
                 const watchingAlerts = alerts.filter(a => a.status === 'watching');
                 
-                // Active Alert Button (Slide up from bottom on hover)
-                let alertBtnHtml = '';
-                if (watchingAlerts.length === 1) {
-                    const alertData = watchingAlerts[0];
-                    const targetPrice = alertData.targetPrice || '';
-                    const condition = alertData.condition || '>=';
-                    const condIcon = condition === '>=' ? '📈' : '📉';
-                    const condText = condition === '>=' ? '漲破' : '跌破';
-                    const btnClass = condition === '>=' ? 'alert-up' : 'alert-down';
-                    
-                    const hasToast = alertData.options?.toast !== false;
-                    const hasSound = alertData.options?.sound !== false;
-                    const hasTts = alertData.options?.tts !== false;
-                    
-                    let optIcons = '<i class="fa-solid fa-gear" style="margin-right:6px;" title="修改設定"></i>';
-                    if (hasSound || hasTts) optIcons += '<i class="fa-solid fa-volume-high" style="margin-right:6px;" title="鈴聲/語音"></i>';
-                    if (hasToast) optIcons += '<i class="fa-solid fa-message" title="彈出通知"></i>';
-
-                    alertBtnHtml = `
-                    <button class="stock-card-active-alert-btn ${btnClass}" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.openFocusMode(this.closest('.sticky-note').dataset.noteId, event)">
-                        <span style="display:flex; align-items:center; gap:6px;"><i class="fa-solid fa-bell"></i> 監控中: ${condIcon} ${condText} $${escapeHtml(targetPrice)}</span>
-                        <span style="opacity:0.9; font-size:0.9em; font-weight:normal;">${optIcons}</span>
-                    </button>`;
-                } else if (watchingAlerts.length > 1) {
-                    // 多重警報 UI
-                    alertBtnHtml = `
-                    <button class="stock-card-active-alert-btn alert-up" style="background: linear-gradient(135deg, #10b981 0%, #3b82f6 100%);" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.openFocusMode(this.closest('.sticky-note').dataset.noteId, event)">
-                        <span style="display:flex; align-items:center; gap:6px;"><i class="fa-solid fa-bell"></i> 監控中: ${watchingAlerts.length} 個警報條件</span>
-                        <span style="opacity:0.9; font-size:0.9em; font-weight:normal;"><i class="fa-solid fa-list-ul"></i></span>
-                    </button>`;
-                }
-
                 // 正面 HTML
                 const frontHtml = `
                     <div class="stock-card-front" data-symbol="${escapeHtml(symbol)}" data-details-time="${Number(sd.detailsUpdatedAt) || 0}">
+                        <div class="stock-card-header" title="卡片建立時間：${escapeHtml(formatTimestamp(note.createdAt))}">
+                            <div class="stock-card-symbol">${escapeHtml(symbol)}</div>
+                            <span class="stock-market">美股</span>
+                        </div>
                         <div class="stock-public-quote"></div>
+                        <div class="stock-card-issuer">${logoHtml}<span class="stock-card-company-name">${escapeHtml(name)}</span></div>
                         <div class="stock-trade-quote">
-                            <div class="stock-trade-symbol">${escapeHtml(symbol)}</div>
                             <strong class="stock-trade-price"></strong>
                             <div class="stock-trade-time"></div>
                         </div>
-                        ${watermarkHtml}
-                        ${recHtml}
-                        <div class="stock-card-header">
-                            <div class="stock-card-logo-container">
-                                ${logoHtml}
-                                <div class="stock-card-symbol-info">
-                                    <div class="stock-card-symbol">${escapeHtml(symbol)}</div>
-                                    <div class="stock-card-company-name">${escapeHtml(name)}</div>
-                                </div>
-                            </div>
-                        </div>
-
                         <div class="stock-card-price-section">
+                            ${recHtml}
                             <div class="stock-card-current-price">
                                 <span class="price-text">${currentPrice}</span>
                                 ${statusIndicatorHtml}
@@ -1834,7 +1765,7 @@ PostIt.Board = (function () {
                             ${changeHtml}
                         </div>
 
-                        <div class="stock-card-chart-container">
+                        <div class="stock-card-chart-container" ${svgPath ? '' : 'hidden'}>
                             <svg class="stock-card-sparkline ${trendClass}" viewBox="0 0 280 80" preserveAspectRatio="none">
                                 <defs>
                                     <linearGradient id="gradient-up-${escapeHtml(note.id)}" x1="0" y1="0" x2="0" y2="1">
@@ -1850,7 +1781,6 @@ PostIt.Board = (function () {
                                 ${svgPath}
                             </svg>
                             <div class="stock-card-pulse-dot" style="top: ${pulseDotTop};"></div>
-                            ${watchingAlerts.length === 0 ? `<button class="stock-card-set-alert-btn" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.openFocusMode(this.closest('.sticky-note').dataset.noteId, event)">🔔 設定警報</button>` : ''}
                         </div>
 
                         <div class="stock-card-metrics-grid">
@@ -1871,7 +1801,11 @@ PostIt.Board = (function () {
                                 <span class="stock-card-metric-value">${Number.isFinite(sd.low52) ? '$' + sd.low52.toFixed(2) : '--'}</span>
                             </div>
                         </div>
-                        <div class="stock-card-alert-wrapper">${alertBtnHtml}</div>
+                        <div class="stock-card-alert-wrapper">
+                            <button type="button" class="stock-card-alert-action" onclick="PostIt.StockCardUI.openFocusMode(this.closest('.sticky-note').dataset.noteId, event)">
+                                <i class="fa-regular fa-bell" aria-hidden="true"></i><span class="stock-card-alert-label">${escapeHtml(stockAlertLabel(watchingAlerts))}</span>
+                            </button>
+                        </div>
                     </div>
                 `;
 

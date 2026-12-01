@@ -46,7 +46,7 @@
         else {
             const time = new Date(lastDisplay).toLocaleTimeString('zh-TW', { hour12: false });
             const late = Date.now() - lastDisplay > 90000;
-            status.textContent = (late ? '上次接收 ' : '接收於 ') + time;
+            status.textContent = (late ? '更新延遲 · 上次接收 ' : '接收於 ') + time;
         }
     }
     function offerRetry() {

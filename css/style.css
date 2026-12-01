@@ -3974,7 +3974,11 @@ body.pin-mode {
     border: none !important;
     padding: 0 !important;
     overflow: visible !important;
-    width: 320px; 
+    width: 320px;
+    height: auto !important;
+    min-height: 0;
+    max-height: none;
+    flex: none;
 }
 
 /* 編輯狀態下：因為內部的 3D 結構會被純文字取代，必須補回原有的卡片外觀，否則文字會懸浮 */
@@ -4625,114 +4629,93 @@ body.pin-mode {
     padding: 20px;
 }
 
-/* 正面 (維持原本的背景色) */
+/* A printed face and a single action rail for all three quote sources. */
 .stock-card-front {
+    --stock-paper: #fffdf6;
+    --stock-ink: #163832;
+    --stock-rule: #d9ded0;
     position: relative;
     width: 100%;
-    min-height: 250px;
-    z-index: 2;
-    transform: rotateY(0deg);
-    /* 複製原本 stock-card-note 的底色設定 */
-    background: rgba(255, 255, 255, 0.95);
-    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08), 0 4px 10px rgba(0, 0, 0, 0.04);
-    border: 1px solid rgba(255,255,255,0.4);
+    padding: 0;
     overflow: hidden;
+    transform: rotateY(0deg);
+    z-index: 2;
+    background: var(--stock-paper);
+    border: 1px solid #687565;
+    box-shadow: 0 2px 0 #ccceba, 0 3px 0 #778273, 0 9px 19px -8px #352b1b75;
 }
-
-.dark-card .stock-card-front {
-    background: rgba(15, 23, 42, 0.95);
+.stock-card-front .stock-card-header {
+    isolation: isolate;
+    align-items: center;
+    overflow: hidden;
+    min-height: 56px;
+    padding: 9px 17px;
+    margin: 0;
+    background: linear-gradient(105deg, #173c38, #11312e 72%, #20483f);
+    border-bottom: 2px solid #b99d63;
+    cursor: grab;
 }
-
-.stock-public-quote, .stock-trade-quote { display: none; }
-.uses-trade-quote .stock-trade-quote { display: block; padding: 18px 0; }
-.stock-trade-symbol { font-weight: 700; }
-.stock-trade-price { font-size: 2rem; }
+.stock-card-header::before, .stock-card-header::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -60px -45px -82px 38%;
+    transform: rotate(-24deg);
+    background: repeating-radial-gradient(ellipse at 72% 90%, transparent 0 5px, #ddd4a72e 5.5px 6px, transparent 6.5px 10px);
+    pointer-events: none;
+}
+.stock-card-header::after { transform: rotate(13deg) scale(.92, 1.25); opacity: .58; }
+.stock-card-front .stock-card-symbol {
+    color: #fffdf0;
+    font: 750 30px/1.05 Inter, system-ui, sans-serif;
+    letter-spacing: -.045em;
+}
+.stock-market { color: #e9e0c6; font: 600 11px/1.5 Inter, sans-serif; letter-spacing: .12em; }
+.stock-card-issuer { display: flex; align-items: center; gap: 8px; padding: 12px 17px 0; }
+.stock-card-issuer:has(.stock-card-company-name:empty):not(:has(img)) { display: none; }
+.stock-card-issuer .stock-card-logo { width: 25px; height: 25px; border-radius: 4px; object-fit: contain; }
+.stock-card-issuer .stock-card-company-name { max-width: 100%; color: #4b6057; }
+.stock-card-front .stock-card-price-section, .stock-trade-quote { padding: 9px 17px; margin: 0; }
+.stock-card-front .stock-card-recommendation { position: static; display: inline-flex; margin-bottom: 5px; }
+.stock-card-front .stock-card-metrics-grid { margin: 0 17px 12px; }
+.stock-card-front .stock-card-chart-container { width: auto; margin: 4px 17px 10px; }
+.stock-trade-price { font: 700 36px/1.2 Inter, sans-serif; color: var(--stock-ink); letter-spacing: -.045em; }
 .stock-trade-time, .stock-feed-help, #finnhub-status { font: 13px/1.5 system-ui, sans-serif; }
 .stock-feed-help { margin: 6px 0; }
-.uses-public-quote .stock-public-quote { display: block; }
-.stock-public-quote iframe {
-    display: block;
-    width: 100%;
-    height: 207px;
-    background: #fff;
-    border: 0;
-    border-radius: 10px;
-}
-:is(.uses-public-quote, .uses-trade-quote) > .stock-card-header,
-.uses-public-quote > .stock-card-recommendation,
+.stock-public-quote, .stock-trade-quote { display: none; }
+.uses-public-quote .stock-public-quote, .uses-trade-quote .stock-trade-quote { display: block; }
+.stock-public-quote iframe { display: block; width: 100%; height: 170px; border: 0; background: transparent; }
+.uses-public-quote > .stock-card-issuer,
 :is(.uses-public-quote, .uses-trade-quote) > .stock-card-price-section,
 .uses-public-quote > .stock-card-metrics-grid,
-.uses-public-quote .stock-card-sparkline,
-.uses-public-quote .stock-card-pulse-dot { display: none; }
-.uses-public-quote > .stock-card-chart-container { height: 30px; margin: 0; }
-.uses-public-quote .stock-card-set-alert-btn { opacity: 1; pointer-events: auto; }
-
-.stock-card-chart-container {
-    position: relative;
-}
-
-/* === Stock Card Active Alert Button START === */
-/* 監控中底部左下角浮動按鈕 (Hover 顯示，避開右下角原生設定) */
-.stock-card-active-alert-btn {
-    position: absolute;
-    bottom: -60px; /* Hide below the card */
-    left: 10px;
-    right: 85px; /* 留 85px 給右下角的卡牌設定與編輯圖示 (編輯圖示在 right: 46px) */
-    width: auto;
-    padding: 8px 10px;
-    border-radius: 12px;
-    color: #fff;
-    border: none;
-    cursor: pointer;
+.uses-public-quote > .stock-card-chart-container { display: none; }
+.stock-card-alert-wrapper {
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    transition: bottom 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
-    z-index: 10;
-    font-weight: 600;
-    font-size: 11px;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+    min-height: 41px;
+    padding: 2px 78px 2px 11px;
+    border-top: 1px solid var(--stock-rule);
+    background: #f0f1e7;
 }
-.stock-card-active-alert-btn.alert-up {
-    background: rgba(16, 185, 129, 0.95);
-    border: 1px solid rgba(16, 185, 129, 0.5);
+.stock-card-alert-action {
+    display: inline-flex; align-items: center; gap: 7px;
+    min-height: 33px; max-width: 100%; padding: 4px 8px;
+    border: 0; border-radius: 6px; background: transparent; color: #294c42;
+    font: 600 12px/1.3 Inter, system-ui, sans-serif; cursor: pointer;
 }
-.stock-card-active-alert-btn.alert-down {
-    background: rgba(239, 68, 68, 0.95);
-    border: 1px solid rgba(239, 68, 68, 0.5);
+.stock-card-alert-action:hover, .stock-card-alert-action:focus-visible { background: #dfe6d8; }
+.stock-card-note > .note-timestamp { display: none; }
+.stock-card-note:not(.focus-mode) > :is(.note-edit-trigger, .note-settings-trigger) {
+    bottom: 5px; color: #50665b; opacity: 1; pointer-events: auto;
 }
-.stock-card-front:hover .stock-card-active-alert-btn {
-    bottom: 10px;
-}
-/* === Stock Card Active Alert Button END === */
-
-/* 設定按鈕 (Hover 顯示) */
-.stock-card-set-alert-btn {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    background: #10b981;
-    color: white;
-    border: none;
-    border-radius: 20px;
-    padding: 6px 12px;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    opacity: 0;
-    transform: translate(-50%, -40%);
-    transition: all 0.2s ease;
-    box-shadow: 0 4px 6px rgba(16, 185, 129, 0.3);
-    pointer-events: none;
-    z-index: 10;
-    white-space: nowrap;
-}
-.stock-card-chart-container:hover .stock-card-set-alert-btn {
-    opacity: 1;
-    transform: translate(-50%, -50%);
-    pointer-events: auto;
-}
-.stock-card-set-alert-btn:hover { background: #059669; transform: translate(-50%, -50%) scale(1.05) !important; }
+.stock-card-note.is-flipped > :is(.note-edit-trigger, .note-settings-trigger) { visibility: hidden; }
+.stock-card-note .sc-back-side { overflow-y: auto; overscroll-behavior: contain; }
+.stock-card-note .note-content:not([contenteditable="true"]) { height: auto; max-height: none; }
+.stock-card-note:not(.focus-mode, .focus-mode-returning, .dragging) { filter: none; will-change: auto; }
+.sticky-note.stock-card-note:not(.focus-mode, .focus-mode-returning) .note-content { transform-style: flat; }
+.stock-card-note:not(.focus-mode, .focus-mode-returning) .stock-card-front { transform: none; backface-visibility: visible; }
+.stock-card-note:not(.focus-mode, .focus-mode-returning) .stock-card-back { visibility: hidden; }
+.dark-card .stock-card-front :is(.stock-card-current-price, .stock-card-metric-value) { color: var(--stock-ink); }
 
 /* 背面 (設定面板) */
 .stock-card-back {
