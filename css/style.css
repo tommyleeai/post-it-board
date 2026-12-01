@@ -4685,10 +4685,25 @@ body.pin-mode {
 .stock-public-quote, .stock-trade-quote { display: none; }
 .uses-public-quote .stock-public-quote, .uses-trade-quote .stock-trade-quote { display: block; }
 .stock-public-quote iframe { display: block; width: 100%; height: 170px; border: 0; background: transparent; }
-.uses-public-quote > .stock-card-issuer,
-:is(.uses-public-quote, .uses-trade-quote) > .stock-card-price-section,
-.uses-public-quote > .stock-card-metrics-grid,
-.uses-public-quote > .stock-card-chart-container { display: none; }
+.uses-public-quote .stock-card-issuer,
+:is(.uses-public-quote, .uses-trade-quote) .stock-card-price-section,
+.uses-public-quote .stock-card-metrics-grid,
+.uses-public-quote .stock-card-chart-container { display: none; }
+.stock-card-body { position: relative; display: flow-root; min-height: 152px; }
+.stock-quote-view { display: flow-root; }
+.stock-quote-view[inert] { visibility: hidden; }
+.stock-card-history:not([hidden]) {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    padding: 6px 10px 3px; background: var(--stock-paper);
+}
+.stock-history-caption {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 8px; padding: 3px 6px 5px; color: var(--stock-ink);
+    font: 12px/1.5 Inter, system-ui, sans-serif;
+}
+.stock-history-caption a { color: #52665b; font-size: 11px; }
+.stock-history-plot { position: relative; flex: 1; min-height: 0; }
+.stock-history-plot iframe { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border: 0; }
 .stock-card-alert-wrapper {
     display: flex;
     align-items: center;
@@ -4704,6 +4719,9 @@ body.pin-mode {
     font: 600 12px/1.3 Inter, system-ui, sans-serif; cursor: pointer;
 }
 .stock-card-alert-action:hover, .stock-card-alert-action:focus-visible { background: #dfe6d8; }
+.stock-history-toggle { flex-shrink: 0; white-space: nowrap; }
+.stock-history-toggle[aria-expanded="true"] { background: #dde9dc; }
+.stock-card-alert-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stock-card-note > .note-timestamp { display: none; }
 .stock-card-note:not(.focus-mode) > :is(.note-edit-trigger, .note-settings-trigger) {
     bottom: 5px; color: #50665b; opacity: 1; pointer-events: auto;

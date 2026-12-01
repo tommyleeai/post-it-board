@@ -1286,7 +1286,10 @@ PostIt.Board = (function () {
             if (isFlipped) return;
             if (!front || front.dataset.detailsTime !== String(sd.detailsUpdatedAt || 0) ||
                 front.dataset.symbol !== (note.content || sd.symbol)) {
+                const keepHistory = front && front.dataset.symbol === (note.content || sd.symbol) &&
+                    front.querySelector('.stock-history-toggle')?.getAttribute('aria-expanded') === 'true';
                 contentEl.innerHTML = renderContentText(note, null, null);
+                if (keepHistory) PostIt.StockCardUI.toggleHistory(contentEl.querySelector('.stock-history-toggle'));
             }
             PostIt.StockAlert.syncQuoteView(contentEl.querySelector('.stock-card-front'), note.content || sd.symbol);
 
@@ -1743,14 +1746,7 @@ PostIt.Board = (function () {
                 const alerts = PostIt.Note.stockAlertsFor(note);
                 const watchingAlerts = alerts.filter(a => a.status === 'watching');
                 
-                // 正面 HTML
-                const frontHtml = `
-                    <div class="stock-card-front" data-symbol="${escapeHtml(symbol)}" data-details-time="${Number(sd.detailsUpdatedAt) || 0}">
-                        <div class="stock-card-header" title="卡片建立時間：${escapeHtml(formatTimestamp(note.createdAt))}">
-                            <div class="stock-card-symbol">${escapeHtml(symbol)}</div>
-                            <span class="stock-market">美股</span>
-                        </div>
-                        <div class="stock-public-quote"></div>
+                const quoteHtml = `<div class="stock-public-quote"></div>
                         <div class="stock-card-issuer">${logoHtml}<span class="stock-card-company-name">${escapeHtml(name)}</span></div>
                         <div class="stock-trade-quote">
                             <strong class="stock-trade-price"></strong>
@@ -1800,10 +1796,31 @@ PostIt.Board = (function () {
                                 <span class="stock-card-metric-label">52W Low</span>
                                 <span class="stock-card-metric-value">${Number.isFinite(sd.low52) ? '$' + sd.low52.toFixed(2) : '--'}</span>
                             </div>
+                        </div>`;
+                const ticker = symbol.trim().replace(/^\$/, '').toUpperCase();
+                const frontHtml = `
+                    <div class="stock-card-front" data-symbol="${escapeHtml(symbol)}" data-details-time="${Number(sd.detailsUpdatedAt) || 0}">
+                        <div class="stock-card-header" title="卡片建立時間：${escapeHtml(formatTimestamp(note.createdAt))}">
+                            <div class="stock-card-symbol">${escapeHtml(symbol)}</div>
+                            <span class="stock-market">美股</span>
+                        </div>
+                        <div class="stock-card-body">
+                            <div class="stock-quote-view">${quoteHtml}</div>
+                            <section class="stock-card-history" id="stock-history-${escapeHtml(note.id)}" data-ticker="${escapeHtml(ticker)}" aria-label="五日股價走勢" hidden>
+                                <div class="stock-history-caption">
+                                    <strong>近 5 個交易日 · 15 分線</strong>
+                                    <a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent('BATS:' + ticker)}" target="_blank" rel="noopener noreferrer" onpointerdown="event.stopPropagation()">TradingView ↗</a>
+                                </div>
+                                <div class="stock-history-plot"></div>
+                            </section>
                         </div>
                         <div class="stock-card-alert-wrapper">
                             <button type="button" class="stock-card-alert-action" onclick="PostIt.StockCardUI.openFocusMode(this.closest('.sticky-note').dataset.noteId, event)">
                                 <i class="fa-regular fa-bell" aria-hidden="true"></i><span class="stock-card-alert-label">${escapeHtml(stockAlertLabel(watchingAlerts))}</span>
+                            </button>
+                            <button type="button" class="stock-card-alert-action stock-history-toggle" aria-expanded="false" aria-controls="stock-history-${escapeHtml(note.id)}"
+                                onpointerdown="event.stopPropagation()" onclick="event.stopPropagation(); PostIt.StockCardUI.toggleHistory(this)">
+                                <i class="fa-solid fa-chart-line" aria-hidden="true"></i><span>5 日走勢</span>
                             </button>
                         </div>
                     </div>
@@ -3518,6 +3535,44 @@ document.addEventListener('DOMContentLoaded', () => {
     // ==========================================
     window.PostIt.StockCardUI = {
         _activeNoteId: null,
+
+        toggleHistory(button) {
+            const front = button.closest('.stock-card-front');
+            const history = front.querySelector('.stock-card-history');
+            const plot = history.querySelector('.stock-history-plot');
+            const open = history.hidden;
+            history.hidden = !open;
+            front.querySelector('.stock-quote-view').inert = open;
+            button.setAttribute('aria-expanded', String(open));
+            button.querySelector('span').textContent = open ? '返回報價' : '5 日走勢';
+            if (!open) {
+                plot.replaceChildren();
+                return;
+            }
+
+            const ticker = history.dataset.ticker;
+            if (!/^[A-Z0-9][A-Z0-9.-]{0,14}$/.test(ticker)) {
+                plot.textContent = '請核對股票代碼';
+                return;
+            }
+            const symbol = 'BATS:' + ticker;
+            const options = {
+                symbols: [[ticker, symbol + '|15']], dateRanges: ['5d|15'],
+                width: '100%', height: '100%', chartOnly: true, chartType: 'line',
+                hideDateRanges: true, hideMarketStatus: true, hideSymbolLogo: true,
+                colorTheme: 'light', isTransparent: true, lineColor: '#176553',
+                timezone: 'America/New_York', locale: 'zh_TW',
+                utm_source: location.hostname, utm_medium: 'widget', utm_campaign: 'symbol-overview'
+            };
+            // Load the provider's frame directly, so its scripts run on its own origin.
+            const frame = document.createElement('iframe');
+            frame.title = ticker + ' 近五個交易日股價（美元）';
+            frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
+            frame.referrerPolicy = 'no-referrer';
+            frame.src = 'https://www.tradingview-widget.com/embed-widget/symbol-overview/?locale=zh_TW#' +
+                encodeURIComponent(JSON.stringify(options));
+            plot.replaceChildren(frame);
+        },
 
         openFocusMode(noteId, e) {
             if (e) {
