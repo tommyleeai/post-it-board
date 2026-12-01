@@ -193,6 +193,7 @@ test('settings checks the quote endpoint with the candidate credential and requi
 
 test('a rejected token pauses automatic requests and validating a replacement restores the card', async () => {
     const f = fixture(12);
+    f.notes.n0.stockAlerts = [{ id: 'watch', symbol: 'SYM0', status: 'watching', targetPrice: 999, condition: '>=' }];
     let requests = 0;
     const toasts = [];
     f.context.PostIt.Board.showToast = (...args) => toasts.push(args);
@@ -232,4 +233,47 @@ test('a late rejection from an old credential cannot pause the new one or show a
     await old;
     assert.equal(f.stock.getAccessStatus(), null);
     assert.equal(messages.length, 0);
+});
+
+test('public price cards keep one isolated widget across renders and require no credential', async () => {
+    const f = fixture();
+    const classes = new Map();
+    let child;
+    const container = { replaceChildren: frame => { child = frame; }, querySelector: () => child };
+    const front = { querySelector: () => container, classList: { toggle: (k, v) => classes.set(k, v) } };
+    f.context.document.createElement = () => ({ dataset: {}, setAttribute(k, v) { this[k] = v; } });
+    f.storage.delete('stockAlert_apiToken');
+    f.stock.onBoardUpdate();
+    await f.advance(360000);
+    assert.equal(f.calls.length, 0);
+    f.stock.syncQuoteView(front, 'aapl');
+    const original = child;
+    assert.equal(child.src, 'stock-quote.html#AAPL');
+    assert.ok(!child.sandbox.includes('allow-same-origin'));
+    f.stock.syncQuoteView(front, 'AAPL');
+    assert.equal(child, original);
+    f.stock.syncQuoteView(front, 'TSLA');
+    assert.notEqual(child, original);
+    assert.equal(child.src, 'stock-quote.html#TSLA');
+    let messages = 0;
+    f.stock.setApiToken('rejected');
+    f.context.PostIt.Board.showToast = () => { messages++; };
+    f.context.fetch = async () => ({ ok: false, status: 401 });
+    await f.advance(0);
+    assert.equal(messages, 0);
+    f.stock.syncQuoteView(front, 'TSLA');
+    assert.equal(classes.get('uses-public-quote'), true);
+});
+
+test('old market data is labelled stale and cannot trigger a new price alert', async () => {
+    const f = fixture();
+    f.notes.n0.stockAlerts = [{ id: 'a', symbol: 'SYM0', status: 'watching', targetPrice: 90, condition: '>=' }];
+    let triggered = false;
+    f.context.PostIt.Note.updateStockAlertStatus = () => { triggered = true; };
+    f.context.fetch = async () => ({ ok: true, json: async () => ({
+        quotes: { SYM0: { price: 100, timestamp: Date.parse('2026-11-30T15:00Z') / 1000 } }
+    }) });
+    await f.stock.poll();
+    assert.equal(f.notes.n0.stockCardData.marketStatus, 'stale');
+    assert.equal(triggered, false);
 });

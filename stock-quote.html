@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>美股行情</title>
+<style>
+    * { box-sizing: border-box }
+    body { margin: 0; color: #334155; font: 12px/1.4 system-ui, sans-serif }
+    #status { margin: 5px 0; text-align: center }
+    button { font: inherit; color: inherit; cursor: pointer }
+    [hidden] { display: none !important }
+</style>
+<div id="quote" class="stockscan-widget" data-type="price-block" data-theme="light"></div>
+<p id="status" role="status"></p>
+<script>
+    const ticker = location.hash.slice(1).toUpperCase();
+    const quote = document.getElementById('quote');
+    const status = document.getElementById('status');
+    let lastDisplay = 0;
+    let scriptFailed = false;
+    function showStatus() {
+        if (!navigator.onLine) status.textContent = '目前離線，連線後會重新查價';
+        else if (scriptFailed) status.textContent = '行情元件載入失敗';
+        else if (!lastDisplay) status.textContent = '等待 ' + ticker + ' 報價';
+        else {
+            const time = new Date(lastDisplay).toLocaleTimeString('zh-TW', { hour12: false });
+            const late = Date.now() - lastDisplay > 90000;
+            status.textContent = (late ? '尚未收到更新，上次顯示 ' : '每分鐘更新 · 接收於 ') + time;
+        }
+    }
+    function offerRetry() {
+        const retry = document.createElement('button');
+        retry.textContent = '重試';
+        retry.onclick = () => location.reload();
+        status.append(' ', retry);
+    }
+    if (window.top === window || window.origin !== 'null') {
+        status.textContent = '請從白板的股票卡開啟行情';
+    } else if (/^[A-Z0-9][A-Z0-9.-]{0,14}$/.test(ticker)) {
+        quote.dataset.symbols = ticker;
+        status.title = '時間為此瀏覽器收到行情的時間。StockScan 未提供成交時間。';
+        showStatus();
+        const script = document.createElement('script');
+        script.src = 'https://widget.stockscan.io/widget.js';
+        script.onerror = () => { scriptFailed = true; showStatus(); offerRetry(); };
+        script.onload = () => {
+            // The provider owns the quote display. Observe its accessible updates only for receipt status.
+            function observe() {
+                const root = quote.shadowRoot;
+                if (!root) return;
+                function received() {
+                    if (root.querySelector('.chg:not([hidden])')?.textContent.trim()) {
+                        lastDisplay = Date.now();
+                        showStatus();
+                    }
+                }
+                new MutationObserver(received).observe(root, { attributes: true, attributeFilter: ['aria-label'], subtree: true });
+                received();
+            }
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', observe, { once: true });
+            else observe();
+        };
+        document.body.append(script);
+        setInterval(() => {
+            showStatus();
+            if (navigator.onLine && (!lastDisplay || Date.now() - lastDisplay > 90000)) {
+                if (!scriptFailed && !lastDisplay) status.textContent = ticker + ' 尚無可用報價';
+                offerRetry();
+            }
+        }, 15000);
+        window.addEventListener('offline', showStatus);
+        window.addEventListener('online', () => location.reload());
+    } else {
+        status.textContent = '無效的股票代碼';
+    }
+</script>
+</html>

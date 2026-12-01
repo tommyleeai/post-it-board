@@ -25,6 +25,34 @@ PostIt.StockAlert = (function () {
     let pollGeneration = 0;
     let rejectedToken = null;
 
+    // A cached/shared price does not establish this browser's access to the feed.
+    const availableQuotes = new Set();
+
+    function syncQuoteView(front, ticker) {
+        if (!front) return;
+        const symbol = normalizeSymbol(ticker);
+        const container = front.querySelector('.stock-public-quote');
+        const showPublic = !availableQuotes.has(symbol);
+        front.classList.toggle('uses-public-quote', showPublic);
+        if (!showPublic) {
+            container.replaceChildren();
+            return;
+        }
+        if (!/^[A-Z0-9][A-Z0-9.-]{0,14}$/.test(symbol)) {
+            container.textContent = '無效的股票代碼';
+            return;
+        }
+        const existing = container.querySelector('iframe');
+        if (existing?.dataset.symbol === symbol) return;
+        const frame = document.createElement('iframe');
+        frame.title = symbol + ' 美股行情';
+        frame.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
+        frame.referrerPolicy = 'no-referrer';
+        frame.dataset.symbol = symbol;
+        frame.src = 'stock-quote.html#' + encodeURIComponent(symbol);
+        container.replaceChildren(frame);
+    }
+
     // --- 設定讀寫 ---
     function getMarketFreq() {
         return localStorage.getItem(STORAGE_KEY_FREQ_MARKET) || '1min';
@@ -334,6 +362,7 @@ PostIt.StockAlert = (function () {
     // --- 主輪詢邏輯 ---
     async function poll(alerts = getActiveAlerts()) {
         const generation = pollGeneration;
+        const hasAlerts = alerts.some(a => a.alertId !== 'quote_only');
         const board = PostIt.YjsSync.getNotesMap();
         const token = getApiToken();
         const symbols = [...new Set(alerts.map(a => a.symbol))];
@@ -346,8 +375,8 @@ PostIt.StockAlert = (function () {
             if (generation !== pollGeneration || token !== getApiToken() || board !== PostIt.YjsSync.getNotesMap()) return false;
             if (result.error === 'auth' && rejectedToken !== token) {
                 rejectedToken = token;
-                showAuthError();
-            } else if (result.error && result.error !== 'auth' && result.error !== 'no_token') {
+                if (hasAlerts) showAuthError();
+            } else if (hasAlerts && result.error && result.error !== 'auth' && result.error !== 'no_token') {
                 showErrorOnce(quoteErrors[result.error]);
             }
             for (const alert of alerts) {
@@ -359,17 +388,26 @@ PostIt.StockAlert = (function () {
                 if (alert.alertId === 'quote_only') {
                     if (cardSymbol(note) !== alert.symbol) continue;
                     if (!Number.isFinite(price) || price <= 0) {
+                        availableQuotes.delete(alert.symbol);
                         const status = getAccessStatus(token) || (result.error === 'rate_limit' ? 'rate_limit' : 'error');
                         updateStockCardDOM(alert.noteId, null, undefined, undefined, undefined, status);
                         continue;
                     }
                     const existing = note.stockCardData || {};
                     const quoteTime = Number(quote.timestamp) * 1000 || 0;
-                    if (quoteTime && quoteTime < (existing.quoteTime || 0)) continue;
+                    if (quoteTime && quoteTime < (existing.quoteTime || 0)) {
+                        availableQuotes.delete(alert.symbol);
+                        updateStockCardDOM(alert.noteId, null, undefined, undefined, undefined, 'stale');
+                        continue;
+                    }
                     const phase = getMarketPhase();
-                    const status = phase === 'market' ? 'live' : phase;
+                    const age = Date.now() - quoteTime;
+                    const fresh = quoteTime > 0 && age >= -60000 && age <= 300000;
+                    if (fresh || (quoteTime > 0 && phase === 'closed')) availableQuotes.add(alert.symbol);
+                    else availableQuotes.delete(alert.symbol);
+                    const status = phase === 'market' ? (fresh ? 'live' : 'stale') : phase;
                     const now = Date.now();
-                    updateStockCardDOM(alert.noteId, price, quote.change, quote.changePercent, now, status);
+                    updateStockCardDOM(alert.noteId, price, quote.change, quote.changePercent, now, status, quoteTime);
                     if (price !== existing.currentPrice || quote.change !== existing.priceChange ||
                         quote.changePercent !== existing.priceChangePercent || status !== existing.marketStatus ||
                         now - (existing.lastUpdated || 0) >= 300000) {
@@ -383,7 +421,8 @@ PostIt.StockAlert = (function () {
                     const active = PostIt.Note.stockAlertsFor(note).find(a => (a.id || 'legacy') === alert.alertId);
                     if (active?.status !== 'watching' || normalizeSymbol(active.symbol) !== alert.symbol) continue;
                     if (note.type !== 'stock_card') updatePriceBadge(alert.noteId, active, price);
-                    if (checkCondition(active, price)) triggerStockNotification(alert.noteId, { ...active, alertId: alert.alertId }, price);
+                    const age = Date.now() - Number(quote.timestamp) * 1000;
+                    if (age >= -60000 && age <= 300000 && checkCondition(active, price)) triggerStockNotification(alert.noteId, { ...active, alertId: alert.alertId }, price);
                 }
             }
         }
@@ -398,6 +437,7 @@ PostIt.StockAlert = (function () {
         'fetching': '抓取資料中...',
         'rate_limit': 'API 請求頻繁被限制',
         'error': '連線錯誤',
+        'stale': '報價尚未更新',
         'paused': '暫停監控',
         'no_token': '請在設定填入好物報報 API Token',
         'auth': '報價授權失敗，請在帳號設定驗證 Token',
@@ -405,10 +445,18 @@ PostIt.StockAlert = (function () {
     };
     function statusLabel(status) { return statusLabels[status] || '未知狀態'; }
 
+    function quoteTimes(quoteTime, checked) {
+        const format = t => new Date(t).toLocaleString('zh-TW', { hour12: false });
+        return '行情時間：' + (quoteTime ? format(quoteTime) : '來源未提供') +
+            '　查詢時間：' + (checked ? format(checked) : '尚未查詢');
+    }
+
     // --- 股票卡片純 DOM 即時報價更新 (不經過 Yjs 同步) ---
-    function updateStockCardDOM(noteId, currentPrice, priceChange, priceChangePercent, lastUpdated, marketStatus) {
+    function updateStockCardDOM(noteId, currentPrice, priceChange, priceChangePercent, lastUpdated, marketStatus, quoteTime) {
         const noteEl = document.querySelector(`.sticky-note[data-note-id="${noteId}"]`);
         if (!noteEl) return;
+        const front = noteEl.querySelector('.stock-card-front');
+        if (front) syncQuoteView(front, front.dataset.symbol);
 
         const priceTextEl = noteEl.querySelector('.stock-card-current-price .price-text');
         if (priceTextEl && currentPrice != null) {
@@ -450,10 +498,7 @@ PostIt.StockAlert = (function () {
         if (lastUpdated !== undefined) {
             const tsTooltipEl = noteEl.querySelector('.stock-card-timestamp-tooltip');
             if (tsTooltipEl) {
-                const dt = new Date(lastUpdated);
-                const pad = n => String(n).padStart(2, '0');
-                const timeStr = `${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}:${pad(dt.getSeconds())}`;
-                tsTooltipEl.textContent = `最後抓取時間：${timeStr}`;
+                tsTooltipEl.textContent = quoteTimes(quoteTime, lastUpdated);
             }
         }
     }
@@ -486,7 +531,7 @@ PostIt.StockAlert = (function () {
     let polling = false;
 
     function startPolling() {
-        if (isRunning || !getActiveAlerts().length) return;
+        if (isRunning || getAccessStatus() || !getActiveAlerts().length) return;
         isRunning = true;
         const generation = pollGeneration;
         let lastPhase;
@@ -543,6 +588,8 @@ PostIt.StockAlert = (function () {
         for (const target of targets) {
             if (target.alertId !== 'quote_only') continue;
             cards.set(target.noteId, target.symbol);
+            const element = document.querySelector('.sticky-note[data-note-id="' + target.noteId + '"]');
+            syncQuoteView(element?.querySelector('.stock-card-front'), target.symbol);
             if (seenCards.get(target.noteId) === target.symbol) continue;
             const data = PostIt.Note.getNote(target.noteId)?.stockCardData;
             if (!data?.name || !data.prices?.length) void loadCardDetails(target.noteId, target.symbol);
@@ -582,6 +629,7 @@ PostIt.StockAlert = (function () {
 
     function cleanup() {
         targetsKey = '';
+        availableQuotes.clear();
         seenCards.clear();
         detailRequests.clear();
         detailQueue = Promise.resolve();
@@ -764,7 +812,7 @@ PostIt.StockAlert = (function () {
     }
 
     return {
-        init, cleanup, onBoardUpdate, debug, poll,
+        init, cleanup, onBoardUpdate, debug, poll, syncQuoteView, quoteTimes,
         startPolling, stopPolling,
         setMarketFreq, setAfterHoursFreq, setApiToken,
         getMarketFreq, getAfterHoursFreq, getApiToken, getAccessStatus,

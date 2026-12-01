@@ -963,6 +963,9 @@ PostIt.Board = (function () {
             contentEl.className = 'note-content';
             const textHTML = renderContentText(note, parsedImageUrl, extractedYtUrl1);
             contentEl.innerHTML = textHTML;
+            if (note.type === 'stock_card') {
+                PostIt.StockAlert.syncQuoteView(contentEl.querySelector('.stock-card-front'), note.content || note.stockCardData?.symbol);
+            }
             if ((parsedImageUrl || parsedYtId) && !String(textHTML).replace(/<[^>]*>?/gm, '').trim()) {
                 el.classList.add(parsedYtId ? 'video-only' : 'image-only');
             } else {
@@ -1282,9 +1285,10 @@ PostIt.Board = (function () {
             const front = contentEl.querySelector('.stock-card-front');
             if (isFlipped) return;
             if (!front || front.dataset.detailsTime !== String(sd.detailsUpdatedAt || 0) ||
-                front.querySelector('.stock-card-symbol')?.textContent !== (sd.symbol || note.content)) {
+                front.dataset.symbol !== (note.content || sd.symbol)) {
                 contentEl.innerHTML = renderContentText(note, null, null);
             }
+            PostIt.StockAlert.syncQuoteView(contentEl.querySelector('.stock-card-front'), note.content || sd.symbol);
 
             const priceTextEl = contentEl.querySelector('.stock-card-current-price .price-text');
             if (priceTextEl && Number.isFinite(sd.currentPrice)) {
@@ -1320,10 +1324,7 @@ PostIt.Board = (function () {
             if (sd.lastUpdated) {
                 const tooltipEl = contentEl.querySelector('.stock-card-timestamp-tooltip');
                 if (tooltipEl) {
-                    const dt = new Date(sd.lastUpdated);
-                    const pad = n => String(n).padStart(2, '0');
-                    const timeStr = `${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}:${pad(dt.getSeconds())}`;
-                    tooltipEl.textContent = `最後抓取時間：${timeStr}`;
+                    tooltipEl.textContent = PostIt.StockAlert.quoteTimes(sd.quoteTime, sd.lastUpdated);
                 }
             }
 
@@ -1670,7 +1671,7 @@ PostIt.Board = (function () {
             case 'stock_card':
                 // 從 cache 或 note 取出資料 (預設顯示載入中或基礎代碼)
                 const sd = note.stockCardData || {};
-                const symbol = sd.symbol || text || '???';
+                const symbol = text || sd.symbol || '???';
                 const name = sd.name || 'Loading...';
                 const currentPrice = Number.isFinite(sd.currentPrice) ? `$${sd.currentPrice.toFixed(2)}` : '--';
                 
@@ -1689,13 +1690,6 @@ PostIt.Board = (function () {
                     const statusClass = PostIt.StockAlert.getAccessStatus() || sd.marketStatus || 'fetching';
                     const statusText = PostIt.StockAlert.statusLabel(statusClass);
 
-                    let timeStr = '尚未取得更新';
-                    if (sd.lastUpdated) {
-                        const dt = new Date(sd.lastUpdated);
-                        const pad = n => String(n).padStart(2, '0');
-                        timeStr = `${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}:${pad(dt.getSeconds())}`;
-                    }
-                    
                     statusIndicatorHtml = `
                     <div class="market-status-container">
                         <div class="market-status-indicator-wrapper">
@@ -1703,7 +1697,7 @@ PostIt.Board = (function () {
                             <div class="market-status-tooltip">${statusText}</div>
                         </div>
                         <div class="stock-card-timestamp-icon" data-symbol="${escapeHtml(symbol)}" onclick="if(window.PostIt && PostIt.StockAlert) { PostIt.StockAlert.manualRefresh(this.closest('.sticky-note').dataset.noteId, this.dataset.symbol, this); event.stopPropagation(); }">🕒
-                            <div class="stock-card-timestamp-tooltip">最後抓取時間：${timeStr}</div>
+                            <div class="stock-card-timestamp-tooltip">${PostIt.StockAlert.quoteTimes(sd.quoteTime, sd.lastUpdated)}</div>
                         </div>
                     </div>`;
                 }
@@ -1812,7 +1806,8 @@ PostIt.Board = (function () {
 
                 // 正面 HTML
                 const frontHtml = `
-                    <div class="stock-card-front" data-details-time="${Number(sd.detailsUpdatedAt) || 0}">
+                    <div class="stock-card-front" data-symbol="${escapeHtml(symbol)}" data-details-time="${Number(sd.detailsUpdatedAt) || 0}">
+                        <div class="stock-public-quote"></div>
                         ${watermarkHtml}
                         ${recHtml}
                         <div class="stock-card-header">
@@ -2056,6 +2051,9 @@ PostIt.Board = (function () {
             
             const htmlText = renderContentText(simulatedNote, parsedImageUrl);
             contentEl.innerHTML = htmlText;
+            if (simulatedNote.type === 'stock_card') {
+                PostIt.StockAlert.syncQuoteView(contentEl.querySelector('.stock-card-front'), newContent);
+            }
             
             // 重新評估 image-only class
             if (parsedImageUrl && !String(htmlText).replace(/<[^>]*>?/gm, '').trim()) {
