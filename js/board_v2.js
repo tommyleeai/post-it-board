@@ -1079,7 +1079,7 @@ PostIt.Board = (function () {
             }
 
             // 股票卡片禁止單擊進入編輯模式（避免破壞卡片佈局，需透過 ✏️ 按鈕編輯）
-            if (note.type === 'stock_card' || note.type === 'robotaxi_card') {
+            if (el.classList.contains('stock-card-note') || el.classList.contains('robotaxi-card-note')) {
                 return;
             }
 
@@ -1276,7 +1276,7 @@ PostIt.Board = (function () {
         }
 
         // === stock_card 專用差量 DOM 更新（不重建整個 DOM，只更新價格文字） ===
-        if (note.type === 'stock_card' && contentEl) {
+        if (note.type === 'stock_card' && contentEl && !contentEl.isContentEditable) {
             // 偵測翻面狀態（設定警報面板）
             const noteElForFlip = contentEl.closest('.sticky-note');
             const isFlipped = noteElForFlip && noteElForFlip.classList.contains('is-flipped');

@@ -8,6 +8,7 @@ PostIt.StockAlert = (function () {
 
     // --- 設定 ---
     const API_BASE = 'https://smart.tdeals.cc';
+    const quoteFramePage = 'stock-quote.html' + (document.currentScript?.src ? new URL(document.currentScript.src).search : '');
     const STORAGE_KEY_FREQ_MARKET = 'stockAlert_freq_market';   // 開盤輪詢頻率
     const STORAGE_KEY_FREQ_AFTER = 'stockAlert_freq_after';     // 盤後輪詢頻率
     const STORAGE_KEY_TOKEN = 'stockAlert_apiToken';            // API Token
@@ -58,7 +59,7 @@ PostIt.StockAlert = (function () {
         frame.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
         frame.referrerPolicy = 'no-referrer';
         frame.dataset.symbol = symbol;
-        frame.src = 'stock-quote.html?face=ticker#' + encodeURIComponent(symbol);
+        frame.src = quoteFramePage + '#' + encodeURIComponent(symbol);
         container.replaceChildren(frame);
     }
 

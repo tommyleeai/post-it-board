@@ -31,29 +31,36 @@
     [hidden] { display: none !important }
 </style>
 <div id="quote" class="stockscan-widget" data-type="ticker" data-theme="light"></div>
-<p id="status" role="status"></p>
+<p id="status" role="status"><span id="status-message"></span> <button id="retry" type="button" hidden>重試</button></p>
 <script>
     const ticker = location.hash.slice(1).toUpperCase();
     const quote = document.getElementById('quote');
     const status = document.getElementById('status');
+    const statusMessage = document.getElementById('status-message');
+    const retry = document.getElementById('retry');
+    retry.onclick = () => location.reload();
     let lastDisplay = 0;
     let scriptFailed = false;
     const started = Date.now();
+    const initialWait = 6000;
     function showStatus() {
-        if (!navigator.onLine) status.textContent = '目前離線，連線後會重新查價';
-        else if (scriptFailed) status.textContent = '行情元件載入失敗';
-        else if (!lastDisplay) status.textContent = '等待 ' + ticker + ' 報價';
+        const noQuote = !lastDisplay && Date.now() - started >= initialWait;
+        const late = lastDisplay > 0 && Date.now() - lastDisplay > 90000;
+        let message;
+        if (!navigator.onLine) message = '目前離線，連線後會重新查價';
+        else if (scriptFailed) message = '行情元件載入失敗';
+        else if (noQuote) {
+            const hint = ticker === 'SPACX'
+                ? '若要找 SpaceX，請點卡片右下角的鉛筆改為 SPCX。'
+                : '請點卡片右下角的鉛筆核對代碼，或稍後重試。';
+            message = '未取得 ' + ticker + ' 報價。' + hint;
+        } else if (!lastDisplay) message = '等待 ' + ticker + ' 報價';
         else {
             const time = new Date(lastDisplay).toLocaleTimeString('zh-TW', { hour12: false });
-            const late = Date.now() - lastDisplay > 90000;
-            status.textContent = (late ? '更新延遲 · 上次接收 ' : '接收於 ') + time;
+            message = (late ? '更新延遲 · 上次接收 ' : '接收於 ') + time;
         }
-    }
-    function offerRetry() {
-        const retry = document.createElement('button');
-        retry.textContent = '重試';
-        retry.onclick = () => location.reload();
-        status.append(' ', retry);
+        if (statusMessage.textContent !== message) statusMessage.textContent = message;
+        retry.hidden = !navigator.onLine || !(scriptFailed || noQuote || late);
     }
     if (window.top === window || window.origin !== 'null') {
         status.textContent = '請從白板的股票卡開啟行情';
@@ -64,9 +71,10 @@
         }).observe(document.body);
         status.title = '每分鐘更新。時間為此瀏覽器收到行情的時間。StockScan 未提供成交時間。';
         showStatus();
+        setTimeout(showStatus, initialWait);
         const script = document.createElement('script');
         script.src = 'https://widget.stockscan.io/widget.js';
-        script.onerror = () => { scriptFailed = true; showStatus(); offerRetry(); };
+        script.onerror = () => { scriptFailed = true; showStatus(); };
         script.onload = () => {
             // The provider owns the quote display. Observe its accessible updates only for receipt status.
             function observe() {
@@ -79,10 +87,9 @@
                 }
                 root.querySelector('.tk-foot')?.prepend(status);
                 function received() {
-                    if (root.querySelector('.chg:not([hidden])')?.textContent.trim()) {
-                        lastDisplay = Date.now();
-                        showStatus();
-                    }
+                    const hasPrice = /\d/.test(root.querySelector('.price')?.textContent || '');
+                    lastDisplay = hasPrice ? Date.now() : 0;
+                    showStatus();
                 }
                 new MutationObserver(received).observe(root, { attributes: true, attributeFilter: ['aria-label'], subtree: true });
                 received();
@@ -97,10 +104,6 @@
                 return;
             }
             showStatus();
-            if (navigator.onLine && (!lastDisplay || Date.now() - lastDisplay > 90000)) {
-                if (!scriptFailed && !lastDisplay) status.textContent = ticker + ' 尚無可用報價';
-                offerRetry();
-            }
         }, 15000);
         window.addEventListener('offline', showStatus);
         window.addEventListener('online', () => location.reload());

@@ -35,6 +35,7 @@ function fixture(count = 1) {
         YjsSync: { getNotesMap: () => board }, Board: { showToast() {} }
     };
     const document = {
+        currentScript: { src: 'https://board.example/js/stock_alert.js?v=test' },
         visibilityState: 'visible', addEventListener: (key, fn) => { listeners[key] = fn; },
         querySelector(selector) {
             const node = nodes.get(selector.match(/data-note-id="([^"]+)"/)?.[1]);
@@ -49,7 +50,7 @@ function fixture(count = 1) {
         }]));
         return { ok: symbols.length <= 10, status: symbols.length <= 10 ? 200 : 400, json: async () => ({ quotes }) };
     };
-    const context = { PostIt, document, Date: Clock, fetch, URLSearchParams, AbortSignal,
+    const context = { PostIt, document, Date: Clock, fetch, URL, URLSearchParams, AbortSignal,
         window: { PostIt, addEventListener: document.addEventListener },
         console: { log() {}, warn() {}, error() {} },
         localStorage: { getItem: key => storage.get(key), setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k) },
@@ -248,13 +249,13 @@ test('public price cards keep one isolated widget across renders and require no 
     assert.equal(f.calls.length, 0);
     f.stock.syncQuoteView(front, 'aapl');
     const original = child;
-    assert.equal(child.src, 'stock-quote.html?face=ticker#AAPL');
+    assert.equal(child.src, 'stock-quote.html?v=test#AAPL');
     assert.ok(!child.sandbox.includes('allow-same-origin'));
     f.stock.syncQuoteView(front, 'AAPL');
     assert.equal(child, original);
     f.stock.syncQuoteView(front, 'TSLA');
     assert.notEqual(child, original);
-    assert.equal(child.src, 'stock-quote.html?face=ticker#TSLA');
+    assert.equal(child.src, 'stock-quote.html?v=test#TSLA');
     let messages = 0;
     f.stock.setApiToken('rejected');
     f.context.PostIt.Board.showToast = () => { messages++; };
