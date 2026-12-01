@@ -225,37 +225,21 @@ PostIt.Note = (function () {
     }
     // -------- 蓋章歸檔貼紙 --------
     async function archive(noteId) {
-        const uid = PostIt.Auth.getUid();
-        if (!uid || !noteId) return;
-
-        const note = notesCache[noteId];
-        if (!note) return;
-
+        const map = PostIt.YjsSync.getNotesMap();
+        if (!map?.has(noteId)) return null;
+        const ref = getNotesRef().parent;
+        const archived = ref.collection('archived').doc();
         try {
-            const db = PostIt.Firebase.getDb();
-            const archiveRef = (typeof PostIt.BoardModel !== 'undefined')
-                ? PostIt.BoardModel.getActiveArchivedRef()
-                : db.collection('users').doc(uid).collection('postit_archived');
-
-            // 複製到歸檔集合
-            const archiveData = { ...note };
-            delete archiveData.id; // 移除本地 id 欄位
-            archiveData.completedAt = firebase.firestore.FieldValue.serverTimestamp();
-            archiveData.archivedFrom = noteId;
-
-            const docRef = await archiveRef.add(archiveData);
-
-            // 從原集合刪除
-            const ref = getNotesRef();
-            await ref.doc(noteId).delete();
-
-            const yNotesMap = typeof PostIt.YjsSync !== 'undefined' ? PostIt.YjsSync.getNotesMap() : null;
-            if (yNotesMap) {
-                yNotesMap.delete(noteId);
-            }
-
-            console.log('[Note] 貼紙已歸檔:', docRef.id);
-            return docRef.id;
+            const { editNotes } = await import('./board_snapshot.mjs');
+            return await editNotes(PostIt.Firebase.getDb(), ref, (tx, notes) => {
+                if (PostIt.YjsSync.getNotesMap() !== map || !notes.has(noteId)) return null;
+                const data = notes.get(noteId).toJSON();
+                delete data.id;
+                tx.set(archived, { ...data, archivedFrom: noteId, completedAt: firebase.firestore.FieldValue.serverTimestamp() });
+                tx.delete(ref.collection('notes').doc(noteId));
+                notes.delete(noteId);
+                return archived.id;
+            }, map.doc);
         } catch (error) {
             console.error('[Note] 歸檔失敗:', error);
             PostIt.Board.showToast('歸檔失敗，請再試一次', 'error');
@@ -263,53 +247,38 @@ PostIt.Note = (function () {
         }
     }
 
-    // -------- 復原歸檔貼紙 --------
     async function unarchive(archiveId) {
-        const uid = PostIt.Auth.getUid();
-        if (!uid || !archiveId) return;
-
+        const map = PostIt.YjsSync.getNotesMap();
+        if (!map || !archiveId) return false;
+        const ref = getNotesRef().parent;
+        const archived = ref.collection('archived').doc(archiveId);
+        const fallbackId = ref.collection('notes').doc().id;
         try {
-            const db = PostIt.Firebase.getDb();
-            const archiveCollection = (typeof PostIt.BoardModel !== 'undefined')
-                ? PostIt.BoardModel.getActiveArchivedRef()
-                : db.collection('users').doc(uid).collection('postit_archived');
-            const archiveRef = archiveCollection.doc(archiveId);
-            
-            const doc = await archiveRef.get();
-            if (!doc.exists) return;
-            
-            const data = doc.data();
-            const originalId = data.archivedFrom;
-            
-            // 移轉回原本的 collection
-            delete data.completedAt;
-            delete data.archivedFrom;
-            
-            const ref = getNotesRef();
-            if (originalId) {
-                await ref.doc(originalId).set(data);
-            } else {
-                await ref.add(data);
-            }
-            
-            // 同步寫入 Yjs 以恢復顯示
-            const yNotesMap = typeof PostIt.YjsSync !== 'undefined' ? PostIt.YjsSync.getNotesMap() : null;
-            if (yNotesMap) {
+            const { editNotes } = await import('./board_snapshot.mjs');
+            return await editNotes(PostIt.Firebase.getDb(), ref, async (tx, notes) => {
+                const row = await tx.get(archived);
+                if (map !== PostIt.YjsSync.getNotesMap() || !row.exists) return false;
+                if (notes.size >= MAX_NOTES) throw new Error('已達 50 張貼紙上限');
+                const { completedAt, archivedFrom, ...data } = row.data();
+                const id = archivedFrom && !notes.has(archivedFrom) ? archivedFrom : fallbackId;
                 const Y = PostIt.YjsSync.getY();
-                const yNote = new Y.Map();
-                for (const [k, v] of Object.entries(data)) {
-                    yNote.set(k, v);
+                const note = new Y.Map();
+                for (const [key, value] of Object.entries(data)) {
+                    if (value && typeof value.toDate === 'function') {
+                        note.set(key, { seconds: value.seconds, nanoseconds: value.nanoseconds });
+                    } else {
+                        note.set(key, value && typeof value === 'object' ? JSON.parse(JSON.stringify(value)) : value);
+                    }
                 }
-                const restoreId = originalId || 'note_' + Date.now().toString(36);
-                yNotesMap.set(restoreId, yNote);
-            }
-
-            // 從歸檔集合刪除
-            await archiveRef.delete();
-            console.log('[Note] 貼紙已復原');
+                notes.set(id, note);
+                tx.set(ref.collection('notes').doc(id), data);
+                tx.delete(archived);
+                return true;
+            }, map.doc);
         } catch (error) {
             console.error('[Note] 復原失敗:', error);
-            PostIt.Board.showToast('復原失敗', 'error');
+            PostIt.Board.showToast('復原失敗：' + error.message, 'error');
+            return false;
         }
     }
 
@@ -326,10 +295,11 @@ PostIt.Note = (function () {
             const archiveRef = archiveCollection.doc(archiveId);
             
             await archiveRef.delete();
-            console.log('[Note] 歸檔紀錄已永久刪除');
+            return true;
         } catch (error) {
             console.error('[Note] 永久刪除失敗:', error);
             PostIt.Board.showToast('刪除失敗', 'error');
+            return false;
         }
     }
 

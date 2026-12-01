@@ -357,13 +357,18 @@ PostIt.Drag = (function () {
                 // 配合原本的 CSS 動畫節奏（board_v2.js）
                 setTimeout(() => noteEl.classList.add('stamped-archiving'), 600);
                 setTimeout(async () => {
+                    if (!noteEl.isConnected) return;
                     const archiveId = await PostIt.Note.archive(noteId);
-                    if (archiveId && typeof window.showToast === 'function') {
-                        window.showToast('已完成！貼紙已歸檔 ✅', 'success', {
+                    if (!archiveId) {
+                        overlay.remove();
+                        noteEl.classList.remove('stamped-archiving');
+                        return;
+                    }
+                    if (archiveId) {
+                        PostIt.Board.showToast('已完成！貼紙已歸檔 ✅', 'success', {
                             label: '復原',
                             onClick: async () => {
-                                await PostIt.Note.unarchive(archiveId);
-                                window.showToast('已復原歸檔貼紙', 'info');
+                                if (await PostIt.Note.unarchive(archiveId)) PostIt.Board.showToast('已復原歸檔貼紙', 'info');
                             }
                         });
                     }

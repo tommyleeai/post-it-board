@@ -211,18 +211,19 @@ PostIt.Board = (function () {
 
             // 等灰階效果完成再歸檔
             await new Promise(r => setTimeout(r, 1800));
+            if (!noteEl.isConnected) return;
             const archiveId = await PostIt.Note.archive(noteId);
             
             if (archiveId) {
                 showToast('已完成！貼紙已歸檔 ✅', 'success', {
                     label: '復原',
                     onClick: async () => {
-                        await PostIt.Note.unarchive(archiveId);
-                        showToast('已復原歸檔貼紙', 'info');
+                        if (await PostIt.Note.unarchive(archiveId)) showToast('已復原歸檔貼紙', 'info');
                     }
                 });
             } else {
-                showToast('已完成！貼紙已歸檔 ✅', 'success');
+                overlay.remove();
+                noteEl.classList.remove('stamped-archiving');
             }
         });
 
@@ -3191,9 +3192,9 @@ PostIt.Board = (function () {
                     const id = e.currentTarget.dataset.id;
                     const card = e.currentTarget.closest('.archived-note-card');
                     card.style.opacity = '0.5';
-                    await PostIt.Note.unarchive(id);
+                    const restored = await PostIt.Note.unarchive(id);
                     await renderArchiveGrid(); // 重新渲染
-                    showToast('已復原至白板！', 'success');
+                    if (restored) showToast('已復原至白板！', 'success');
                 });
             });
 
@@ -3204,9 +3205,9 @@ PostIt.Board = (function () {
                     const id = e.currentTarget.dataset.id;
                     const card = e.currentTarget.closest('.archived-note-card');
                     card.style.opacity = '0.5';
-                    await PostIt.Note.deleteArchive(id);
+                    const removed = await PostIt.Note.deleteArchive(id);
                     await renderArchiveGrid(); // 重新渲染
-                    showToast('已永久刪除。');
+                    if (removed) showToast('已永久刪除。');
                 });
             });
         }
