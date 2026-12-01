@@ -2419,6 +2419,7 @@ PostIt.Board = (function () {
     function onBoardSwitch(boardId) {
         PostIt.Alarm.cleanup();
         PostIt.StockAlert.cleanup();
+        PostIt.RobotaxiCard?.stop();
         // 1. 清空現有白板
         PostIt.Note.cleanup();
         clearBoard();

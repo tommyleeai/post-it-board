@@ -51,6 +51,8 @@ Post It 是一個以擬真便利貼為核心的瀏覽器智慧白板。使用者
 
 正式靜態檔案由 GitHub Pages 提供，`post.tommylee.ai` 經 Cloudflare DNS 指向 GitHub Pages。
 
+Robotaxi 卡片開啟時讀取專用 Worker 的 `/fleet`，之後每小時檢查一次。Worker 取用 The Robotaxi Log 的奧斯汀車輛清單，排除測試車、退役車和有安全員的車，依奧斯汀當地日期統計近 30 天有目擊紀錄的車數。公開回應僅包含活躍數、總數和讀取時間，快取一分鐘。來源與授權見 [The Robotaxi Log](https://robotaxilog.com/agents.md) 與 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。
+
 ## 3. 技術選型
 
 | 層面 | 技術 | 用途 |
@@ -103,7 +105,7 @@ Firebase 使用 compat SDK 10.14.1；Yjs 與 y-indexeddb 隨站提供於 `js/ven
 │  ├─ group.js                 卡片群組
 │  ├─ deal_notifier.js         好物雷達
 │  ├─ stock_alert.js           股票報價與價格提醒
-│  ├─ robotaxi_card.js         Robotaxi Active 車隊卡牌與每小時更新
+│  ├─ robotaxi_card.js         白板有卡片時每小時查詢 The Robotaxi Log，計算奧斯汀近 30 天目擊的無人監督車輛
 │  ├─ link_preview.js          網址預覽
 │  ├─ board_v2.js              主控制器及主要 DOM 渲染
 │  ├─ stamp_v2.js              圖章功能

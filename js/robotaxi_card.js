@@ -1,74 +1,43 @@
-// Robotaxi Tracker card: Tesla / every city / unsupervised / active in 30 days.
+// Tesla vehicles seen in the last 30 Austin calendar days, from The Robotaxi Log.
 window.PostIt = window.PostIt || {};
 
 PostIt.RobotaxiCard = (function () {
     'use strict';
 
-    const VEHICLES_URL = 'https://robotaxitracker.com/v1/api/compat/vehicles?limit=5000';
-    const DMV_URL = 'https://robotaxitracker.com/v1/api/texas-dmv/vins';
-    const SOURCE_URL = 'https://robotaxitracker.com/';
+    const SOURCE_URL = 'https://robotaxilog.com/';
+    const FLEET_URL = 'https://postit-robotaxi.tommylee.workers.dev/fleet';
     const REFRESH_MS = 60 * 60 * 1000;
-    const ACTIVE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
-    const RETIRED_GRACE_MS = 30 * 24 * 60 * 60 * 1000;
-    const DMV_MAX_AGE_MS = 15 * 24 * 60 * 60 * 1000;
-    const STORAGE_KEY = 'postit.robotaxi.lastResult';
-    const TEXAS_AREAS = new Set([
-        'austin', 'austin-waymo', 'dallas', 'dallas-waymo',
-        'houston', 'houston-waymo', 'san-antonio', 'san-antonio-waymo'
-    ]);
+    const STORAGE_KEY = 'postit.robotaxi.austin.lastResult';
+    const LEGACY_KEY = 'postit.robotaxi.lastResult';
 
     let timer = null;
     let inFlight = null;
-    let lastResult = loadStoredResult();
+    let lastResult = loadStoredResult(STORAGE_KEY);
+    const legacyResult = lastResult ? null : loadStoredResult(LEGACY_KEY);
     let status = lastResult ? 'stale' : 'idle';
     let lastError = '';
 
-    function loadStoredResult() {
+    function loadStoredResult(key) {
         try {
-            const value = JSON.parse(localStorage.getItem(STORAGE_KEY));
-            return value && Number.isFinite(value.active) && Number.isFinite(value.total) ? value : null;
+            const value = JSON.parse(localStorage.getItem(key));
+            return validResult(value) ? value : null;
         } catch (_) {
             return null;
         }
     }
 
-    function isRetired(vehicle, dmv, now) {
-        if (now - vehicle.lastSpotted < RETIRED_GRACE_MS) return false;
-        if (!vehicle.vin || !TEXAS_AREAS.has(vehicle.serviceArea?.slug)) return false;
-
-        const generatedAt = Date.parse(dmv?.generated_at || '');
-        if (!Number.isFinite(generatedAt) || now - generatedAt > DMV_MAX_AGE_MS) return false;
-
-        const vin = vehicle.vin.trim().toUpperCase();
-        const record = dmv.vins?.[vin] || null;
-        if (!record || record.provider !== vehicle.provider) return true;
-        return record.last_seen !== dmv.generated_at;
-    }
-
-    function calculate(vehicles, dmv, now = Date.now()) {
-        if (!Array.isArray(vehicles) || !dmv?.vins || typeof dmv.vins !== 'object') {
-            throw new Error('Robotaxi data has an unexpected format');
-        }
-
-        const fleet = vehicles.filter(vehicle =>
-            vehicle?.provider === 'tesla' &&
-            !vehicle.isTestVehicle &&
-            !isRetired(vehicle, dmv, now) &&
-            (!vehicle.serviceArea || vehicle.serviceArea.slug !== 'bay_area')
-        );
-        const active = fleet.filter(vehicle =>
-            Number.isFinite(vehicle.lastSpotted) &&
-            vehicle.lastSpotted >= now - ACTIVE_WINDOW_MS
-        ).length;
-
-        return { active, total: fleet.length };
+    function validResult(value) {
+        return value && Number.isSafeInteger(value.active) && Number.isSafeInteger(value.total)
+            && value.active >= 0 && value.active <= value.total && Number.isFinite(value.checkedAt);
     }
 
     async function fetchJson(url) {
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 20000);
         try {
-            const response = await fetch(url, { signal: controller.signal, cache: 'no-store' });
+            const response = await fetch(url, {
+                signal: controller.signal, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer'
+            });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             return await response.json();
         } finally {
@@ -77,22 +46,26 @@ PostIt.RobotaxiCard = (function () {
     }
 
     function formatCheckedAt(value) {
-        if (!value) return '尚未更新';
+        if (!Number.isFinite(value) || !Number.isFinite(new Date(value).getTime())) return '未知';
         return new Intl.DateTimeFormat('zh-TW', {
             timeZone: 'America/Los_Angeles',
-            month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+            year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
             hour12: false
         }).format(new Date(value));
     }
 
-    function renderInner(result = lastResult) {
+    function renderInner(result = lastResult || legacyResult) {
+        const legacy = result && result === legacyResult;
         const hasData = result && Number.isFinite(result.active) && Number.isFinite(result.total);
         const active = hasData ? result.active : '--';
         const total = hasData ? result.total : '--';
         const delta = hasData && Number.isFinite(result.delta) ? result.delta : null;
         const deltaText = delta === null ? '等待下一次比較' : delta === 0 ? '無變化' : `${delta > 0 ? '+' : ''}${delta}`;
         const deltaClass = delta === null || delta === 0 ? 'neutral' : delta > 0 ? 'up' : 'down';
-        const statusText = status === 'loading' ? '更新中' : status === 'error' ? '更新異常' : status === 'stale' ? '上次資料' : '即時資料';
+        const statusText = {
+            idle: hasData ? '上次資料' : '等待資料', loading: '更新中', error: hasData ? '上次資料' : '暫無資料',
+            stale: '上次資料', live: '已更新'
+        }[status];
 
         return `
             <div class="robotaxi-card-shell">
@@ -108,20 +81,20 @@ PostIt.RobotaxiCard = (function () {
                     <span class="robotaxi-card-total">of ${total}</span>
                 </div>
                 <div class="robotaxi-card-meta">
-                    <span>All cities</span><span>30d</span><span>Unsupervised</span>
+                    <span>${legacy ? 'All cities' : 'Austin, TX'}</span><span>30d</span><span>Unsupervised</span>
                 </div>
                 <div class="robotaxi-card-change ${deltaClass}">
                     <i class="fa-solid ${delta > 0 ? 'fa-arrow-up' : delta < 0 ? 'fa-arrow-down' : 'fa-minus'}"></i>
                     相較上次：${deltaText}
                 </div>
-                ${status === 'error' ? `<div class="robotaxi-card-error">${lastError || '無法取得最新資料，保留上次結果'}</div>` : ''}
+                ${status === 'error' ? `<div class="robotaxi-card-error">${lastError}</div>` : ''}
                 <div class="robotaxi-card-footer">
-                    <a href="${SOURCE_URL}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">Robotaxi Tracker <i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+                    <a href="${legacy ? 'https://robotaxitracker.com/' : SOURCE_URL}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${legacy ? 'Robotaxi Tracker' : 'The Robotaxi Log'} <i class="fa-solid fa-arrow-up-right-from-square"></i></a>
                     <button type="button" title="立即更新" aria-label="立即更新 Robotaxi Active" onclick="event.stopPropagation(); PostIt.RobotaxiCard.refresh()">
                         <i class="fa-solid fa-rotate ${status === 'loading' ? 'fa-spin' : ''}"></i>
                     </button>
                 </div>
-                <div class="robotaxi-card-updated">最後檢查（洛杉磯）：${formatCheckedAt(result?.checkedAt)}</div>
+                ${hasData ? `<div class="robotaxi-card-updated">上次成功讀取（洛杉磯）：${formatCheckedAt(result.checkedAt)}</div>` : ''}
             </div>`;
     }
 
@@ -141,22 +114,24 @@ PostIt.RobotaxiCard = (function () {
         lastError = '';
         applyToCards();
 
-        inFlight = Promise.all([fetchJson(VEHICLES_URL), fetchJson(DMV_URL)])
-            .then(([vehicles, dmv]) => {
-                const checkedAt = Date.now();
-                const next = calculate(vehicles, dmv, checkedAt);
-                next.checkedAt = checkedAt;
-                next.delta = lastResult && Number.isFinite(lastResult.active)
-                    ? next.active - lastResult.active
-                    : null;
-                lastResult = next;
+        inFlight = fetchJson(FLEET_URL)
+            .then(data => {
+                if (!validResult(data)) throw new Error('Invalid Robotaxi fleet totals');
                 status = 'live';
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+                if (lastResult && data.checkedAt <= lastResult.checkedAt) return lastResult;
+                const { active, total, checkedAt } = data;
+                const next = { active, total, checkedAt, delta: lastResult ? active - lastResult.active : null };
+                lastResult = next;
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+                } catch (error) {
+                    console.warn('[RobotaxiCard] unable to cache result:', error);
+                }
                 return next;
             })
             .catch(error => {
                 status = 'error';
-                lastError = error?.name === 'AbortError' ? '資料來源逾時，保留上次結果' : '無法取得最新資料，保留上次結果';
+                lastError = error?.name === 'AbortError' ? '資料來源逾時，可開啟來源查看。' : '無法連線取得最新數字，可開啟來源查看。';
                 console.error('[RobotaxiCard] refresh failed:', error);
                 return lastResult;
             })
@@ -187,7 +162,7 @@ PostIt.RobotaxiCard = (function () {
         if (noteId) {
             PostIt.Note.updateNote(noteId, { rotation: 0 });
             PostIt.Board.showToast('已新增 Robotaxi Active 卡牌', 'success');
-            refresh();
+            init();
         }
         return noteId;
     }
@@ -199,7 +174,7 @@ PostIt.RobotaxiCard = (function () {
 
     function init() {
         if (timer) return;
-        if (!lastResult || Date.now() - lastResult.checkedAt >= REFRESH_MS) refresh();
+        refresh();
         timer = setInterval(refresh, REFRESH_MS);
     }
 
@@ -208,5 +183,5 @@ PostIt.RobotaxiCard = (function () {
         timer = null;
     }
 
-    return { init, onBoardUpdate, stop, refresh, render, createCard, calculate };
+    return { init, onBoardUpdate, stop, refresh, render, createCard };
 })();
