@@ -246,14 +246,14 @@ PostIt.StockAlert = (function () {
         }, 12000);
     }
 
-    // Slow or unavailable charts must never hold up a valid price.
+    // Company profiles load independently of live prices and the embedded five-day chart.
     const detailRequests = new Map();
     let detailQueue = Promise.resolve();
     let seenCards = new Map();
 
-    async function fetchDetails(kind, symbol, token) {
+    async function fetchProfile(symbol, token) {
         try {
-            const response = await stockRequest(kind, { symbol }, token, 20000);
+            const response = await stockRequest('profile', { symbol }, token, 20000);
             const data = response.ok && await response.json();
             return data?.success ? data : null;
         } catch {
@@ -268,27 +268,25 @@ PostIt.StockAlert = (function () {
         let request = detailRequests.get(symbol);
         if (force || !request || request.expires <= Date.now()) {
             const data = detailQueue.then(() => {
-                if (token !== getApiToken() || getAccessStatus(token) || detailRequests.get(symbol) !== request) return [];
-                return Promise.all([fetchDetails('profile', symbol, token), fetchDetails('chart', symbol, token)]);
+                if (token !== getApiToken() || getAccessStatus(token) || detailRequests.get(symbol) !== request) return null;
+                return fetchProfile(symbol, token);
             });
             detailQueue = data.catch(() => {});
             request = { data, expires: Date.now() + 3600000 };
             detailRequests.set(symbol, request);
         }
-        const [profile, chart] = await request.data;
+        const profile = await request.data;
         const note = board.get(noteId)?.toJSON();
-        if (board !== PostIt.YjsSync.getNotesMap() || token !== getApiToken() || cardSymbol(note) !== symbol) return;
-        if (!profile && !chart) {
+        if (board !== PostIt.YjsSync.getNotesMap() || token !== getApiToken() ||
+            detailRequests.get(symbol) !== request || cardSymbol(note) !== symbol) return;
+        if (!profile) {
             request.expires = 0;
             return;
         }
         const details = { ...note.stockCardData, symbol, detailsUpdatedAt: Date.now() };
-        if (profile) {
-            for (const key of ['name', 'logo', 'marketCap', 'peRatio', 'high52', 'low52', 'recommendation']) {
-                if (profile[key] != null) details[key] = profile[key];
-            }
+        for (const key of ['name', 'logo', 'marketCap', 'peRatio', 'high52', 'low52', 'recommendation']) {
+            if (profile[key] != null) details[key] = profile[key];
         }
-        if (Array.isArray(chart?.prices) && chart.prices.length) details.prices = chart.prices;
         PostIt.Note.updateNote(noteId, { stockCardData: details });
     }
 
@@ -614,7 +612,7 @@ PostIt.StockAlert = (function () {
             syncQuoteView(element?.querySelector('.stock-card-front'), target.symbol);
             if (seenCards.get(target.noteId) === target.symbol) continue;
             const data = PostIt.Note.getNote(target.noteId)?.stockCardData;
-            if (!data?.name || !data.prices?.length) void loadCardDetails(target.noteId, target.symbol);
+            if (!data?.name || normalizeSymbol(data.symbol) !== target.symbol) void loadCardDetails(target.noteId, target.symbol);
         }
         seenCards = cards;
         restartPolling();

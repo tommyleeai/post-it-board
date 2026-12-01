@@ -134,18 +134,20 @@ test('recovers the close once, observes explicit pause, and picks up a newly sav
     assert.equal(f.nodes.get('n0').textContent, '$111.00');
 });
 
-test('a quote reaches the card while the chart is pending and survives a failed chart', async () => {
+test('a quote reaches the card while its profile is pending without requesting a second price chart', async () => {
     const f = fixture();
     const fetchQuote = f.context.fetch;
-    let releaseChart;
+    let releaseProfile;
+    const requestedPaths = [];
     f.context.fetch = async url => {
-        if (url.includes('/chart?')) return new Promise(resolve => { releaseChart = () => resolve({ ok: false, status: 429 }); });
-        if (url.includes('/profile?')) return { ok: true, json: async () => ({ success: true, name: 'New name' }) };
+        requestedPaths.push(new URL(url).pathname);
+        if (url.includes('/profile?')) return new Promise(resolve => { releaseProfile = resolve; });
         return fetchQuote(url);
     };
     assert.equal(await f.stock.fetchCardData('n0', 'SYM0'), true);
     assert.equal(f.nodes.get('n0').textContent, '$100.00');
-    releaseChart();
+    assert.ok(!requestedPaths.includes('/api/stock/chart'));
+    releaseProfile({ ok: true, json: async () => ({ success: true, name: 'New name' }) });
     await new Promise(setImmediate);
     assert.equal(f.notes.n0.stockCardData.name, 'New name');
     assert.equal(f.notes.n0.stockCardData.currentPrice, 100);
