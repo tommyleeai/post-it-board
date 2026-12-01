@@ -2646,7 +2646,20 @@ PostIt.Board = (function () {
         let selectedFontColor = 'rgba(0,0,0,0.78)';
         let selectedNoteColor = '#FFF176';
 
+        let accountDialogVersion = 0;
+        const tokenInput = document.getElementById('account-external-api-token');
+        const tokenButton = document.getElementById('btn-test-external-token');
+
+        async function checkEnteredToken() {
+            const version = accountDialogVersion;
+            const candidate = tokenInput.value.trim();
+            const result = await PostIt.StockAlert.testApiToken(candidate);
+            if (version !== accountDialogVersion || candidate !== tokenInput.value.trim()) return null;
+            return { ...result, candidate };
+        }
+
         function openAccountModal() {
+            accountDialogVersion++;
             const settings = PostIt.Settings.getAccountSettings();
 
             // 填充當前值
@@ -2741,30 +2754,24 @@ PostIt.Board = (function () {
                 };
             }
 
-            const btnTestExternalToken = document.getElementById('btn-test-external-token');
-            if (btnTestExternalToken && typeof PostIt.StockAlert !== 'undefined') {
-                btnTestExternalToken.onclick = async (e) => {
-                    e.preventDefault();
-                    const tokenInput = document.getElementById('account-external-api-token');
-                    const token = tokenInput ? tokenInput.value : '';
-                    if (!token.trim()) {
-                        showToast('請先填寫 Token，或按「去好物報報取得」', 'error');
-                        return;
+            if (tokenButton && tokenInput) {
+                tokenButton.onclick = async () => {
+                    tokenButton.disabled = btnSave.disabled = true;
+                    tokenButton.textContent = '查詢報價中…';
+                    try {
+                        const result = await checkEnteredToken();
+                        if (!result) return;
+                        if (result.success) {
+                            PostIt.StockAlert.setApiToken(result.candidate, true);
+                            showToast('股票報價驗證成功，已套用 Token。', 'success');
+                        } else {
+                            showToast(result.msg, 'error', null, 8000);
+                            tokenInput.focus();
+                        }
+                    } finally {
+                        tokenButton.textContent = '驗證並套用';
+                        tokenButton.disabled = btnSave.disabled = false;
                     }
-
-                    const originalText = btnTestExternalToken.innerHTML;
-                    btnTestExternalToken.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 測試中';
-                    btnTestExternalToken.disabled = true;
-
-                    const result = await PostIt.StockAlert.testApiToken(token.trim());
-                    if (result.success) {
-                        showToast(result.msg, 'success');
-                    } else {
-                        showToast(`測試失敗：${result.msg}`, 'error', null, 6000);
-                    }
-
-                    btnTestExternalToken.innerHTML = originalText;
-                    btnTestExternalToken.disabled = false;
                 };
             }
 
@@ -2869,6 +2876,7 @@ PostIt.Board = (function () {
         }
 
         function closeAccountModal() {
+            accountDialogVersion++;
             modal.classList.remove('visible');
             if (window.PostIt.LayerManager) window.PostIt.LayerManager.remove(modal);
             overlay.classList.remove('visible');
@@ -2990,7 +2998,24 @@ PostIt.Board = (function () {
 
         // 儲存
         btnSave.addEventListener('click', async () => {
+            btnSave.disabled = tokenButton.disabled = true;
+            let quoteWarning = '';
             try {
+                const candidate = tokenInput.value.trim();
+                if (candidate !== PostIt.StockAlert.getApiToken()) {
+                    if (candidate) {
+                        const result = await checkEnteredToken();
+                        if (!result) return;
+                        if (result.error === 'auth') {
+                            showToast(result.msg, 'error', null, 8000);
+                            tokenInput.focus();
+                            return;
+                        }
+                        // The same token is also used by Deal Radar, independently of quote availability.
+                        if (!result.success) quoteWarning = result.msg;
+                    }
+                    PostIt.StockAlert.setApiToken(candidate);
+                }
                 // 儲存 AI Key (本地)
                 const aiKeyInput = document.getElementById('account-ai-key');
                 PostIt.Settings.setAiKey(aiKeyInput.value);
@@ -3003,12 +3028,6 @@ PostIt.Board = (function () {
                 const minimaxKeyInput = document.getElementById('account-minimax-key');
                 if (minimaxKeyInput && typeof PostIt.Settings.setMinimaxKey === 'function') {
                     PostIt.Settings.setMinimaxKey(minimaxKeyInput.value);
-                }
-
-                // 儲存好物報報 API Token (本地)
-                const externalTokenInput = document.getElementById('account-external-api-token');
-                if (externalTokenInput && typeof PostIt.StockAlert !== 'undefined') {
-                    PostIt.StockAlert.setApiToken(externalTokenInput.value);
                 }
 
                 // 儲存 Ollama 設定 (本地)
@@ -3047,12 +3066,14 @@ PostIt.Board = (function () {
                 
                 // 套用到 UI
                 applyBoardBgImage(bgImageUrl);
-                showToast('帳號設定已儲存 ✅', 'success');
+                showToast(quoteWarning ? '設定已儲存。' + quoteWarning : '帳號設定已儲存 ✅', quoteWarning ? 'info' : 'success');
                 closeAccountModal();
                 // 重新渲染所有貼紙以套用新預設
                 renderNotes(PostIt.Note.getCache());
             } catch (err) {
                 showToast('儲存失敗，請再試一次', 'error');
+            } finally {
+                btnSave.disabled = tokenButton.disabled = false;
             }
         });
 

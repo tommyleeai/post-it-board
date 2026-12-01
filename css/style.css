@@ -2218,6 +2218,10 @@ body.stamp-mode .sticky-note:hover {
     z-index: 10;
 }
 
+.toast.visible .toast-action-btn {
+    pointer-events: auto;
+}
+
 .toast-action-btn:hover {
     text-decoration: underline;
     color: #fff176;

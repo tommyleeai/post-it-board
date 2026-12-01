@@ -407,13 +407,13 @@
                 <div class="account-section">
                     <label>好物報報 API Token（股價監控 / 好物雷達）</label>
                     <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                        <input type="password" id="account-external-api-token" class="settings-input" placeholder="從好物報報複製 Token 後貼上" style="flex: 1; min-width: 200px;">
+                        <input type="password" id="account-external-api-token" autocomplete="off" spellcheck="false" class="settings-input" placeholder="從好物報報複製 Token 後貼上" style="flex: 1; min-width: 200px;">
                         <button id="btn-open-tdeals-token" type="button" style="padding: 0 12px; border-radius: 8px; border: 1px solid #1976D2; background: #E3F2FD; color: #1565C0; cursor: pointer; white-space: nowrap;">🔗 去好物報報取得</button>
-                        <button id="btn-test-external-token" type="button" style="padding: 0 12px; border-radius: 8px; border: 1px solid #ddd; background: #f8f9fa; cursor: pointer; white-space: nowrap;">⚡ 測試連線</button>
+                        <button id="btn-test-external-token" type="button" style="padding: 0 12px; border-radius: 8px; border: 1px solid #ddd; background: #f8f9fa; cursor: pointer; white-space: nowrap;">驗證並套用</button>
                     </div>
                     <p style="font-size: 0.8em; color: #777; margin: 8px 0 0; line-height: 1.6;">
-                        ① 按上方「去好物報報取得」→ 登入後在「我的帳號」按「🔑 取得 Key」<br>
-                        ② 複製 Token 貼到這裡 → 按「⚡ 測試連線」確認 → 按「儲存設定」
+                        在好物報報「我的帳號 → 我的 Token」按「複製」。尚未有 Token 時，按「取得 Key」。<br>
+                        貼到上方後按「驗證並套用」。取得股票報價後，Token 會儲存在這個瀏覽器。
                     </p>
                 </div>
                 <!-- === 好物雷達開關 START === -->
