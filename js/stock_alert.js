@@ -559,7 +559,7 @@ PostIt.StockAlert = (function () {
         const colorClass = isUp ? 'stock-up' : 'stock-down';
 
         badge.className = `stock-price-badge ${colorClass}`;
-        badge.innerHTML = `<span class="stock-symbol">${alert.symbol}</span> <span class="stock-price">$${currentPrice.toFixed(2)}</span> <span class="stock-arrow">${arrow}</span>`;
+        badge.innerHTML = `<span class="stock-symbol">${escapeHtml(alert.symbol)}</span> <span class="stock-price">$${currentPrice.toFixed(2)}</span> <span class="stock-arrow">${arrow}</span>`;
         badge.title = `目標: $${alert.targetPrice} | 條件: ${alert.condition}`;
     }
 
@@ -725,6 +725,10 @@ PostIt.StockAlert = (function () {
         if (overlay) overlay.classList.add('hidden');
     }
 
+    function escapeHtml(value) {
+        return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
     function renderAlertDashboard() {
         if (!dashboardEl) return;
         
@@ -773,8 +777,8 @@ PostIt.StockAlert = (function () {
             html += `
                 <div class="alert-item">
                     <div class="alert-item-header">
-                        <span class="alert-item-symbol">${alert.symbol}</span>
-                        <span class="alert-item-target ${upClass}">${condStr} $${alert.targetPrice}</span>
+                        <span class="alert-item-symbol">${escapeHtml(alert.symbol)}</span>
+                        <span class="alert-item-target ${upClass}">${condStr} $${escapeHtml(alert.targetPrice)}</span>
                     </div>
                     <div style="display:flex; justify-content: space-between; align-items: center;">
                         <div class="alert-item-options">
@@ -783,8 +787,8 @@ PostIt.StockAlert = (function () {
                             ${optTts}
                         </div>
                         <div class="alert-item-actions">
-                            <button class="btn-alert-locate" onclick="PostIt.StockAlert.locateAlert('${alert.noteId}')"><i class="fa-solid fa-location-crosshairs"></i> 定位</button>
-                            <button class="btn-alert-remove" onclick="PostIt.StockAlert.removeAlertFromDashboard('${alert.noteId}', '${alert.alertId}')"><i class="fa-solid fa-trash"></i> 移除</button>
+                            <button class="btn-alert-locate" data-note="${escapeHtml(alert.noteId)}" onclick="PostIt.StockAlert.locateAlert(this.dataset.note)"><i class="fa-solid fa-location-crosshairs"></i> 定位</button>
+                            <button class="btn-alert-remove" data-note="${escapeHtml(alert.noteId)}" data-alert="${escapeHtml(alert.alertId)}" onclick="PostIt.StockAlert.removeAlertFromDashboard(this.dataset.note, this.dataset.alert)"><i class="fa-solid fa-trash"></i> 移除</button>
                         </div>
                     </div>
                 </div>

@@ -376,7 +376,10 @@ PostIt.Note = (function () {
             ext = file.type.split('/').pop() || 'png';
         }
 
-        const timestamp = Date.now();
+        const board = PostIt.YjsSync.getNotesMap();
+        const target = board?.get(noteId);
+        if (!target) return null;
+        const timestamp = crypto.randomUUID();
         const storagePath = `users/${uid}/postit/${noteId}_${timestamp}.${ext}`;
         const storageRef = PostIt.Firebase.getStorage().ref(storagePath);
 
@@ -385,15 +388,11 @@ PostIt.Note = (function () {
             const snapshot = await storageRef.put(file);
             const downloadURL = await snapshot.ref.getDownloadURL();
 
-            const yNotesMap = typeof PostIt.YjsSync !== 'undefined' ? PostIt.YjsSync.getNotesMap() : null;
-            if (yNotesMap) {
-                const yNote = yNotesMap.get(noteId);
-                if (yNote) {
-                    yNote.set('imageUrl', downloadURL);
-                    yNote.set('storagePath', storagePath);
-                    yNote.set('updatedAt', { seconds: Math.floor(Date.now() / 1000) });
-                }
+            if (board !== PostIt.YjsSync.getNotesMap() || board.get(noteId) !== target) {
+                await storageRef.delete();
+                return null;
             }
+            updateNote(noteId, { imageUrl: downloadURL, storagePath });
 
             PostIt.Board.showToast('圖片上傳成功！✅', 'success');
             return downloadURL;

@@ -92,11 +92,9 @@ PostIt.Board = (function () {
             if (PostIt.Auth.getUser() !== user) return;
             PostIt.DealNotifier?.start();
             initCloudStorageIndicator();
-            if (typeof PostIt.RobotaxiCard !== 'undefined') PostIt.RobotaxiCard.init();
 
 
-            // 啟動更新日誌模組 (檢查是否需要自動顯示)
-            if (typeof PostIt.Changelog !== 'undefined') PostIt.Changelog.init();
+
 
             console.log('[Board] 使用者已登入:', user.displayName);
         } else {
@@ -341,6 +339,8 @@ PostIt.Board = (function () {
 
         boardEl.addEventListener('drop', async (e) => {
             e.preventDefault();
+            const sourceBoard = PostIt.YjsSync.getNotesMap();
+            if (!sourceBoard) return;
             boardEl.classList.remove('drag-over');
 
             if (PostIt.Note.getCount() >= 50) {
@@ -358,6 +358,7 @@ PostIt.Board = (function () {
             if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
                 let hasHandledFile = false;
                 for (let i = 0; i < e.dataTransfer.files.length; i++) {
+                    if (sourceBoard !== PostIt.YjsSync.getNotesMap()) return;
                     const file = e.dataTransfer.files[i];
                     if (file.type.startsWith('image/')) {
                         // 若有多張，稍微偏移以免完全重疊
@@ -393,6 +394,7 @@ PostIt.Board = (function () {
                             }
                             if (window.PostIt.LinkPreview) {
                                 window.PostIt.LinkPreview.fetchMetadata(targetUrl).then(meta => {
+                                    if (sourceBoard !== PostIt.YjsSync.getNotesMap() || sourceBoard.get(noteId)?.get('content') !== text) return;
                                     if (meta) {
                                         meta.originalMatch = urlMatch[0];
                                         PostIt.Note.updateNote(noteId, { linkPreviewData: meta });
@@ -696,8 +698,15 @@ PostIt.Board = (function () {
 
     // ======== 渲染貼紙 ========
     let _isFirstRender = true;
+    let lastRenderedBoard = null;
     const pendingRemovals = new WeakMap();
     function renderNotes(notes) {
+        const board = PostIt.YjsSync.getNotesMap();
+        if (lastRenderedBoard !== board) {
+            lastRenderedBoard = board;
+            PostIt.Changelog?.init();
+        }
+        PostIt.RobotaxiCard?.onBoardUpdate(notes);
         if (_isFirstRender) {
             _isFirstRender = false;
             if (window.updateLoader) window.updateLoader(100, '畫面繪製中...');
@@ -848,7 +857,7 @@ PostIt.Board = (function () {
             el.classList.add('super-deal-note');
             let dealData = {};
             try {
-                dealData = JSON.parse(String(note.content).trim());
+                dealData = JSON.parse(String(note.content).trim()) || {};
             } catch(e) {}
 
             // 格式化卡片出現時間
@@ -867,18 +876,25 @@ PostIt.Board = (function () {
             contentEl.innerHTML = `
                 <div class="deal-top-badge">🚨 超級好物</div>
                 <div class="deal-card">
-                    ${dealData.image ? `<img src="${dealData.image}" class="deal-img" draggable="false" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.onerror=null; this.src='https://placehold.co/400x300/e0e0e0/666?text=Image+Not+Found';">` : ''}
-                    <h3 class="deal-title">${dealData.title || ''}</h3>
+                    ${dealData.image ? `<img src="${escapeHtml(dealData.image)}" class="deal-img" draggable="false" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.onerror=null; this.src='https://placehold.co/400x300/e0e0e0/666?text=Image+Not+Found';">` : ''}
+                    <h3 class="deal-title">${escapeHtml(dealData.title || '')}</h3>
                     <div class="deal-pricing">
-                        <span class="deal-new-price">${dealData.price || ''}</span>
-                        ${dealData.originalPrice ? `<span class="deal-old-price">${dealData.originalPrice}</span>` : ''}
-                        ${(dealData.score !== undefined && dealData.score !== null) ? `<span class="deal-score" title="系統評分"><i class="fa-solid fa-fire"></i> 總分: ${dealData.score}</span>` : ''}
+                        <span class="deal-new-price">${escapeHtml(dealData.price || '')}</span>
+                        ${dealData.originalPrice ? `<span class="deal-old-price">${escapeHtml(dealData.originalPrice)}</span>` : ''}
+                        ${(dealData.score !== undefined && dealData.score !== null) ? `<span class="deal-score" title="系統評分"><i class="fa-solid fa-fire"></i> 總分: ${escapeHtml(dealData.score)}</span>` : ''}
                     </div>
-                    ${dealData.promoCode ? `<div class="deal-promo" onclick="try{navigator.clipboard.writeText('${dealData.promoCode}'); window.PostIt.Board.showToast('已複製折扣碼！');}catch(e){}">Promo: <strong>${dealData.promoCode}</strong> <i class="fa-regular fa-copy"></i></div>` : ''}
-                    ${dealData.url ? `<a href="${dealData.url}" target="_blank" class="deal-btn">前往 Amazon <i class="fa-solid fa-arrow-up-right-from-square"></i></a>` : ''}
+                    ${dealData.promoCode ? `<div class="deal-promo">Promo: <strong>${escapeHtml(dealData.promoCode)}</strong> <i class="fa-regular fa-copy"></i></div>` : ''}
+                    ${/^https?:\/\//i.test(dealData.url) ? `<a href="${escapeHtml(dealData.url)}" target="_blank" class="deal-btn">前往 Amazon <i class="fa-solid fa-arrow-up-right-from-square"></i></a>` : ''}
                     ${dealTimeStr ? `<div class="deal-time"><i class="fa-regular fa-clock"></i> ${dealTimeStr}</div>` : ''}
                 </div>
             `;
+            contentEl.querySelector('.deal-promo')?.addEventListener('click', async event => {
+                event.stopPropagation();
+                try {
+                    await navigator.clipboard.writeText(String(dealData.promoCode));
+                    showToast('已複製折扣碼！');
+                } catch { showToast('無法複製折扣碼', 'error'); }
+            });
             el.appendChild(contentEl);
         } else {
             // 圖文分離：圖片區
@@ -931,7 +947,7 @@ PostIt.Board = (function () {
             const ytMatch1 = contentStr1.match(ytRegex1);
             const extractedYtUrl1 = ytMatch1 ? ytMatch1[0] : null;
             const ytId1 = ytMatch1 ? ytMatch1[1] : null;
-            const parsedYtId = note.youtubeId ? note.youtubeId : ytId1;
+            const parsedYtId = /^[\w-]{11}$/.test(note.youtubeId || '') ? note.youtubeId : ytId1;
     
             if (parsedYtId) {
                 const iframeContainer = document.createElement('div');
@@ -1218,7 +1234,7 @@ PostIt.Board = (function () {
             const ytMatch2 = contentStr2.match(ytRegex2);
             const extractedYtUrl2 = ytMatch2 ? ytMatch2[0] : null;
             const ytId2 = ytMatch2 ? ytMatch2[1] : null;
-            const parsedYtId = note.youtubeId ? note.youtubeId : ytId2;
+            const parsedYtId = /^[\w-]{11}$/.test(note.youtubeId || '') ? note.youtubeId : ytId2;
 
             let videoContainer = el.querySelector('.note-video-container');
             if (parsedYtId) {
@@ -1332,13 +1348,13 @@ PostIt.Board = (function () {
                 if (alertData.options?.toast !== false) optIcons += '<i class="fa-solid fa-message" title="彈出通知"></i>';
 
                 alertBtnHtml = `
-                <button class="stock-card-active-alert-btn ${btnClass}" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.openFocusMode('${note.id}', event)">
-                    <span style="display:flex; align-items:center; gap:6px;"><i class="fa-solid fa-bell"></i> 監控中: ${condIcon} ${condText} $${targetPrice}</span>
+                <button class="stock-card-active-alert-btn ${btnClass}" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.openFocusMode(this.closest('.sticky-note').dataset.noteId, event)">
+                    <span style="display:flex; align-items:center; gap:6px;"><i class="fa-solid fa-bell"></i> 監控中: ${condIcon} ${condText} $${escapeHtml(targetPrice)}</span>
                     <span style="opacity:0.9; font-size:0.9em; font-weight:normal;">${optIcons}</span>
                 </button>`;
             } else if (watchingAlerts.length > 1) {
                 alertBtnHtml = `
-                <button class="stock-card-active-alert-btn alert-up" style="background: linear-gradient(135deg, #10b981 0%, #3b82f6 100%);" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.openFocusMode('${note.id}', event)">
+                <button class="stock-card-active-alert-btn alert-up" style="background: linear-gradient(135deg, #10b981 0%, #3b82f6 100%);" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.openFocusMode(this.closest('.sticky-note').dataset.noteId, event)">
                     <span style="display:flex; align-items:center; gap:6px;"><i class="fa-solid fa-bell"></i> 監控中: ${watchingAlerts.length} 個警報條件</span>
                     <span style="opacity:0.9; font-size:0.9em; font-weight:normal;"><i class="fa-solid fa-list-ul"></i></span>
                 </button>`;
@@ -1363,11 +1379,11 @@ PostIt.Board = (function () {
                         <div class="sc-alert-item">
                             <div class="sc-alert-info">
                                 <span class="sc-alert-icon">${icon}</span>
-                                <span>${t} <b>$${a.targetPrice}</b></span>
+                                <span>${t} <b>$${escapeHtml(a.targetPrice)}</b></span>
                                 <span class="sc-alert-opts">${optStr}</span>
                                 ${statusStr}
                             </div>
-                            <button class="sc-alert-delete-btn" title="刪除警報" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.deleteAlert('${note.id}', '${a.id}', event)"><i class="fa-solid fa-trash"></i></button>
+                            <button class="sc-alert-delete-btn" title="刪除警報" data-alert-id="${escapeHtml(a.id)}" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.deleteAlert(this.closest('.sticky-note').dataset.noteId, this.dataset.alertId, event)"><i class="fa-solid fa-trash"></i></button>
                         </div>
                     `;
                 });
@@ -1383,7 +1399,7 @@ PostIt.Board = (function () {
             if (chartContainer) {
                 const oldBtn = chartContainer.querySelector('.stock-card-set-alert-btn');
                 if (watchingAlerts.length === 0 && !oldBtn) {
-                     chartContainer.insertAdjacentHTML('beforeend', `<button class="stock-card-set-alert-btn" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.openFocusMode('${note.id}', event)">🔔 設定警報</button>`);
+                     chartContainer.insertAdjacentHTML('beforeend', `<button class="stock-card-set-alert-btn" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.openFocusMode(this.closest('.sticky-note').dataset.noteId, event)">🔔 設定警報</button>`);
                 } else if (watchingAlerts.length > 0 && oldBtn) {
                      oldBtn.remove();
                 }
@@ -1595,7 +1611,7 @@ PostIt.Board = (function () {
         }
 
         let previewHtml = '';
-        if (note.linkPreviewData) {
+        if (note.linkPreviewData && /^https?:\/\//i.test(note.linkPreviewData.url)) {
             const data = note.linkPreviewData;
             if (data.originalMatch && text.includes(data.originalMatch)) {
                 text = text.replace(data.originalMatch, '').trim();
@@ -1633,7 +1649,7 @@ PostIt.Board = (function () {
             let itemsHtml = note.todoItems.map((item, idx) => {
                 const checkedClass = item.done ? 'done' : '';
                 const checkMark = item.done ? '<i class="fa-solid fa-check todo-check-mark"></i>' : '';
-                return `<div class="todo-item ${checkedClass}" data-todo-index="${idx}" onclick="event.stopPropagation(); if(window.PostIt && PostIt.Note) PostIt.Note.toggleTodoItem('${note.id}', ${idx});">
+                return `<div class="todo-item ${checkedClass}" data-todo-index="${idx}" onclick="event.stopPropagation(); if(window.PostIt && PostIt.Note) PostIt.Note.toggleTodoItem(this.closest('.sticky-note').dataset.noteId, ${idx});">
                     <span class="todo-custom-checkbox">${checkMark}</span>
                     <span class="todo-text">${escapeHtml(item.text)}</span>
                 </div>`;
@@ -1658,7 +1674,7 @@ PostIt.Board = (function () {
             case 'stock_card':
                 // 從 cache 或 note 取出資料 (預設顯示載入中或基礎代碼)
                 const sd = note.stockCardData || {};
-                const symbol = sd.symbol || escapeHtml(text) || '???';
+                const symbol = sd.symbol || text || '???';
                 const name = sd.name || 'Loading...';
                 const currentPrice = Number.isFinite(sd.currentPrice) ? `$${sd.currentPrice.toFixed(2)}` : '--';
                 
@@ -1688,10 +1704,10 @@ PostIt.Board = (function () {
                     statusIndicatorHtml = `
                     <div class="market-status-container">
                         <div class="market-status-indicator-wrapper">
-                            <span class="market-status-indicator ${statusClass}"></span>
+                            <span class="market-status-indicator ${escapeHtml(statusClass)}"></span>
                             <div class="market-status-tooltip">${statusText}</div>
                         </div>
-                        <div class="stock-card-timestamp-icon" onclick="if(window.PostIt && PostIt.StockAlert) { PostIt.StockAlert.manualRefresh('${note.id}', '${symbol}', this); event.stopPropagation(); }">🕒
+                        <div class="stock-card-timestamp-icon" data-symbol="${escapeHtml(symbol)}" onclick="if(window.PostIt && PostIt.StockAlert) { PostIt.StockAlert.manualRefresh(this.closest('.sticky-note').dataset.noteId, this.dataset.symbol, this); event.stopPropagation(); }">🕒
                             <div class="stock-card-timestamp-tooltip">最後抓取時間：${timeStr}</div>
                         </div>
                     </div>`;
@@ -1709,7 +1725,7 @@ PostIt.Board = (function () {
                     if (sd.recommendation.includes('buy')) recClass = 'buy';
                     else if (sd.recommendation.includes('sell')) recClass = 'sell';
                     
-                    recHtml = `<div class="stock-card-recommendation ${recClass}">${recIcon}${sd.recommendation}</div>`;
+                    recHtml = `<div class="stock-card-recommendation ${recClass}">${recIcon}${escapeHtml(sd.recommendation)}</div>`;
                 }
 
                 // 產生 Sparkline SVG 路徑
@@ -1743,7 +1759,7 @@ PostIt.Board = (function () {
                     
                     // Area (封閉路徑，用 inline fill 引用獨立 gradient ID)
                     const areaStr = `${pathStr} L${width},${CHART_HEIGHT} L0,${CHART_HEIGHT} Z`;
-                    const gradientId = trendClass === 'up' ? `gradient-up-${note.id}` : `gradient-down-${note.id}`;
+                    const gradientId = trendClass === 'up' ? `gradient-up-${escapeHtml(note.id)}` : `gradient-down-${escapeHtml(note.id)}`;
                     svgArea = `<path class="stock-card-sparkline-area" d="${areaStr}" fill="url(#${gradientId})"></path>`;
                 }
 
@@ -1761,7 +1777,7 @@ PostIt.Board = (function () {
                     pulseDotTop = `${y.toFixed(1)}px`;
                 }
 
-                const logoHtml = sd.logo ? `<img src="${escapeHtml(sd.logo)}" class="stock-card-logo" alt="${symbol}">` : `<div class="stock-card-logo"></div>`;
+                const logoHtml = sd.logo ? `<img src="${escapeHtml(sd.logo)}" class="stock-card-logo" alt="${escapeHtml(symbol)}">` : `<div class="stock-card-logo"></div>`;
                 const watermarkHtml = sd.logo ? `<div style="position:absolute; top:0; left:0; width:100%; height:100%; overflow:hidden; border-radius:16px; pointer-events:none; z-index:0;"><img src="${escapeHtml(sd.logo)}" class="stock-card-watermark" alt="watermark"></div>` : '';
 
                 const alerts = PostIt.Note.stockAlertsFor(note);
@@ -1786,14 +1802,14 @@ PostIt.Board = (function () {
                     if (hasToast) optIcons += '<i class="fa-solid fa-message" title="彈出通知"></i>';
 
                     alertBtnHtml = `
-                    <button class="stock-card-active-alert-btn ${btnClass}" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.openFocusMode('${note.id}', event)">
-                        <span style="display:flex; align-items:center; gap:6px;"><i class="fa-solid fa-bell"></i> 監控中: ${condIcon} ${condText} $${targetPrice}</span>
+                    <button class="stock-card-active-alert-btn ${btnClass}" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.openFocusMode(this.closest('.sticky-note').dataset.noteId, event)">
+                        <span style="display:flex; align-items:center; gap:6px;"><i class="fa-solid fa-bell"></i> 監控中: ${condIcon} ${condText} $${escapeHtml(targetPrice)}</span>
                         <span style="opacity:0.9; font-size:0.9em; font-weight:normal;">${optIcons}</span>
                     </button>`;
                 } else if (watchingAlerts.length > 1) {
                     // 多重警報 UI
                     alertBtnHtml = `
-                    <button class="stock-card-active-alert-btn alert-up" style="background: linear-gradient(135deg, #10b981 0%, #3b82f6 100%);" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.openFocusMode('${note.id}', event)">
+                    <button class="stock-card-active-alert-btn alert-up" style="background: linear-gradient(135deg, #10b981 0%, #3b82f6 100%);" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.openFocusMode(this.closest('.sticky-note').dataset.noteId, event)">
                         <span style="display:flex; align-items:center; gap:6px;"><i class="fa-solid fa-bell"></i> 監控中: ${watchingAlerts.length} 個警報條件</span>
                         <span style="opacity:0.9; font-size:0.9em; font-weight:normal;"><i class="fa-solid fa-list-ul"></i></span>
                     </button>`;
@@ -1808,7 +1824,7 @@ PostIt.Board = (function () {
                             <div class="stock-card-logo-container">
                                 ${logoHtml}
                                 <div class="stock-card-symbol-info">
-                                    <div class="stock-card-symbol">${symbol}</div>
+                                    <div class="stock-card-symbol">${escapeHtml(symbol)}</div>
                                     <div class="stock-card-company-name">${escapeHtml(name)}</div>
                                 </div>
                             </div>
@@ -1825,11 +1841,11 @@ PostIt.Board = (function () {
                         <div class="stock-card-chart-container">
                             <svg class="stock-card-sparkline ${trendClass}" viewBox="0 0 280 80" preserveAspectRatio="none">
                                 <defs>
-                                    <linearGradient id="gradient-up-${note.id}" x1="0" y1="0" x2="0" y2="1">
+                                    <linearGradient id="gradient-up-${escapeHtml(note.id)}" x1="0" y1="0" x2="0" y2="1">
                                         <stop offset="0%" stop-color="#10b981" stop-opacity="0.3"></stop>
                                         <stop offset="100%" stop-color="#10b981" stop-opacity="0"></stop>
                                     </linearGradient>
-                                    <linearGradient id="gradient-down-${note.id}" x1="0" y1="0" x2="0" y2="1">
+                                    <linearGradient id="gradient-down-${escapeHtml(note.id)}" x1="0" y1="0" x2="0" y2="1">
                                         <stop offset="0%" stop-color="#ef4444" stop-opacity="0.3"></stop>
                                         <stop offset="100%" stop-color="#ef4444" stop-opacity="0"></stop>
                                     </linearGradient>
@@ -1838,7 +1854,7 @@ PostIt.Board = (function () {
                                 ${svgPath}
                             </svg>
                             <div class="stock-card-pulse-dot" style="top: ${pulseDotTop};"></div>
-                            ${watchingAlerts.length === 0 ? `<button class="stock-card-set-alert-btn" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.openFocusMode('${note.id}', event)">🔔 設定警報</button>` : ''}
+                            ${watchingAlerts.length === 0 ? `<button class="stock-card-set-alert-btn" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.openFocusMode(this.closest('.sticky-note').dataset.noteId, event)">🔔 設定警報</button>` : ''}
                         </div>
 
                         <div class="stock-card-metrics-grid">
@@ -1880,11 +1896,11 @@ PostIt.Board = (function () {
                             <div class="sc-alert-item">
                                 <div class="sc-alert-info">
                                     <span class="sc-alert-icon">${icon}</span>
-                                    <span>${t} <b>$${a.targetPrice}</b></span>
+                                    <span>${t} <b>$${escapeHtml(a.targetPrice)}</b></span>
                                     <span class="sc-alert-opts">${optStr}</span>
                                     ${statusStr}
                                 </div>
-                                <button class="sc-alert-delete-btn" title="刪除警報" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.deleteAlert('${note.id}', '${a.id}', event)"><i class="fa-solid fa-trash"></i></button>
+                                <button class="sc-alert-delete-btn" title="刪除警報" data-alert-id="${escapeHtml(a.id)}" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.deleteAlert(this.closest('.sticky-note').dataset.noteId, this.dataset.alertId, event)"><i class="fa-solid fa-trash"></i></button>
                             </div>
                         `;
                     });
@@ -1908,31 +1924,31 @@ PostIt.Board = (function () {
                                 <div class="sc-setting-group" style="margin-bottom:8px;">
                                     <div class="sc-price-wrapper">
                                     <span>$</span>
-                                    <input type="number" class="sc-price-input" id="sc-target-price-${note.id}" placeholder="目標價" step="0.01" oninput="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.handlePriceInput('${note.id}', this.value, ${sd.currentPrice || 0})">
+                                    <input type="number" class="sc-price-input" id="sc-target-price-${escapeHtml(note.id)}" placeholder="目標價" step="0.01" oninput="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.handlePriceInput(this.closest('.sticky-note').dataset.noteId, this.value, ${Number(sd.currentPrice) || 0})">
                                 </div>
                             </div>
 
                             <div class="sc-setting-group" style="margin-bottom:8px;">
                                 <div class="sc-toggle-row">
-                                    <button class="sc-cond-btn up" id="sc-cond-up-${note.id}" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.setCondition('${note.id}', '>=')">📈 漲破 (>=)</button>
-                                    <button class="sc-cond-btn down" id="sc-cond-down-${note.id}" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.setCondition('${note.id}', '<=')">📉 跌破 (<=)</button>
+                                    <button class="sc-cond-btn up" id="sc-cond-up-${escapeHtml(note.id)}" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.setCondition(this.closest('.sticky-note').dataset.noteId, '>=')">📈 漲破 (>=)</button>
+                                    <button class="sc-cond-btn down" id="sc-cond-down-${escapeHtml(note.id)}" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.setCondition(this.closest('.sticky-note').dataset.noteId, '<=')">📉 跌破 (<=)</button>
                                 </div>
                             </div>
 
                             <div class="sc-switches">
                                 <label class="sc-switch-item">
-                                    <input type="checkbox" id="sc-opt-toast-${note.id}" checked> 彈出通知 (Toast)
+                                    <input type="checkbox" id="sc-opt-toast-${escapeHtml(note.id)}" checked> 彈出通知 (Toast)
                                 </label>
                                 <label class="sc-switch-item">
-                                    <input type="checkbox" id="sc-opt-sound-${note.id}" checked> 警報鈴聲 🔊
+                                    <input type="checkbox" id="sc-opt-sound-${escapeHtml(note.id)}" checked> 警報鈴聲 🔊
                                 </label>
                                 <label class="sc-switch-item">
-                                    <input type="checkbox" id="sc-opt-tts-${note.id}" checked> AI 語音 (TTS)
+                                    <input type="checkbox" id="sc-opt-tts-${escapeHtml(note.id)}" checked> AI 語音 (TTS)
                                 </label>
                             </div>
 
                             <div class="sc-action-row" style="margin-top:10px;">
-                                <button class="sc-btn sc-btn-save" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.addAlert('${note.id}')">➕ 新增並監控</button>
+                                <button class="sc-btn sc-btn-save" onclick="if(window.PostIt && PostIt.StockCardUI) PostIt.StockCardUI.addAlert(this.closest('.sticky-note').dataset.noteId)">➕ 新增並監控</button>
                             </div>
                         </div>
                     </div>
@@ -1944,9 +1960,10 @@ PostIt.Board = (function () {
                 // 嘗試顯示漂亮的連結
                 try {
                     const url = new URL(text);
+                    if (!['https:', 'http:'].includes(url.protocol)) return escapeHtml(text) + previewHtml;
                     return `<a href="${escapeHtml(text)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(text)}">${escapeHtml(url.hostname + url.pathname)}</a>` + previewHtml;
                 } catch {
-                    return `<a href="${escapeHtml(text)}" target="_blank" rel="noopener noreferrer">${escapeHtml(text)}</a>` + previewHtml;
+                    return escapeHtml(text) + previewHtml;
                 }
 
             case 'image':
@@ -1967,6 +1984,8 @@ PostIt.Board = (function () {
 
         // 如果 note 還在 cache 中（可能是新建立尚未同步），允許繼續
         const note = PostIt.Note.getNote(noteId);
+        const sourceBoard = PostIt.YjsSync.getNotesMap();
+        if (!note || !sourceBoard) return;
         // AI/系統公告便利貼不支持直接文字竄改
         if (note && note.role === 'ai') return;
 
@@ -2005,6 +2024,9 @@ PostIt.Board = (function () {
 
         // 失焦時儲存
         const onBlur = async () => {
+            contentEl.removeEventListener('blur', onBlur);
+            contentEl.removeEventListener('keydown', onKeyDown);
+            if (sourceBoard !== PostIt.YjsSync.getNotesMap()) return;
             contentEl.removeAttribute('contenteditable');
             // innerText 會保留 Shift+Enter 產生的換行
             const typedContent = contentEl.innerText.trim();
@@ -2085,6 +2107,7 @@ PostIt.Board = (function () {
                         if (!note.linkPreviewData || note.linkPreviewData.url !== targetUrl) {
                             if (window.PostIt.LinkPreview) {
                                 window.PostIt.LinkPreview.fetchMetadata(targetUrl).then(meta => {
+                                    if (sourceBoard !== PostIt.YjsSync.getNotesMap() || sourceBoard.get(noteId)?.get('content') !== newContent) return;
                                     if (meta) {
                                         meta.originalMatch = urlMatch[0];
                                         PostIt.Note.updateNote(noteId, { linkPreviewData: meta });
@@ -2094,7 +2117,7 @@ PostIt.Board = (function () {
                                 });
                             }
                         }
-                    } else if (note.linkPreviewData) {
+                    } else if (note.linkPreviewData && /^https?:\/\//i.test(note.linkPreviewData.url)) {
                         PostIt.Note.updateNote(noteId, { linkPreviewData: null });
                     }
                 }
@@ -2107,6 +2130,7 @@ PostIt.Board = (function () {
                         .map(n => `- ${n.eventTime}: ${n.content.trim()}`)
                         .join('\n');
                     const aiResult = await PostIt.AI.parseIntent(newContent, otherNotesContext);
+                    if (sourceBoard !== PostIt.YjsSync.getNotesMap() || sourceBoard.get(noteId)?.get('content') !== newContent) return;
                     if (aiResult && aiResult.hasIntent) {
                         PostIt.Note.updateReminderLogic(noteId, aiResult);
                         if (aiResult.conflictWarning) {
@@ -2140,8 +2164,6 @@ PostIt.Board = (function () {
                 }
             }
 
-            contentEl.removeEventListener('blur', onBlur);
-            contentEl.removeEventListener('keydown', onKeyDown);
         };
 
         // Escape 結束編輯，Shift+Enter 換行由瀏覽器原生處理
@@ -2199,6 +2221,7 @@ PostIt.Board = (function () {
 
     // ======== 清空白板 DOM ========
     function clearBoard() {
+        lastRenderedBoard = null;
         document.querySelectorAll('.sticky-note').forEach(el => el.remove());
         updateNoteCount();
     }
@@ -3144,7 +3167,9 @@ PostIt.Board = (function () {
         // 渲染歸檔清單
         async function renderArchiveGrid() {
             grid.innerHTML = '<div class="archive-empty-state">載入中...</div>';
+            const board = PostIt.BoardModel.getActive();
             const notes = await PostIt.Note.getArchivedNotes();
+            if (board !== PostIt.BoardModel.getActive()) { closeArchive(); return; }
 
             if (notes.length === 0) {
                 grid.innerHTML = '<div class="archive-empty-state">目前沒有任何已完成的歷史紀錄。</div>';
@@ -3168,7 +3193,8 @@ PostIt.Board = (function () {
                 card.style.setProperty('--font-color', effectiveColor);
 
                 // 日期格式化
-                const dateRaw = noteData.completedAt ? noteData.completedAt.toDate() : new Date();
+                const time = noteData.completedAt;
+                const dateRaw = time?.toDate?.() || new Date(time?.seconds != null ? time.seconds * 1000 : time || Date.now());
                 const dateStr = dateRaw.toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
                 card.innerHTML = `
@@ -3191,6 +3217,7 @@ PostIt.Board = (function () {
             // 綁定動態卡片按鈕事件
             grid.querySelectorAll('.btn-archive-restore').forEach(btn => {
                 btn.addEventListener('click', async (e) => {
+                    if (board !== PostIt.BoardModel.getActive()) { closeArchive(); return; }
                     const id = e.currentTarget.dataset.id;
                     const card = e.currentTarget.closest('.archived-note-card');
                     card.style.opacity = '0.5';
@@ -3204,6 +3231,7 @@ PostIt.Board = (function () {
                 btn.addEventListener('click', async (e) => {
                     if (!confirm('確定要永久刪除這筆紀錄嗎？這無法復原喔！')) return;
                     
+                    if (board !== PostIt.BoardModel.getActive()) { closeArchive(); return; }
                     const id = e.currentTarget.dataset.id;
                     const card = e.currentTarget.closest('.archived-note-card');
                     card.style.opacity = '0.5';

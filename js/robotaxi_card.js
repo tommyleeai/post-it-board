@@ -46,12 +46,12 @@ PostIt.RobotaxiCard = (function () {
     }
 
     function calculate(vehicles, dmv, now = Date.now()) {
-        if (!Array.isArray(vehicles) || !dmv || typeof dmv.vins !== 'object') {
+        if (!Array.isArray(vehicles) || !dmv?.vins || typeof dmv.vins !== 'object') {
             throw new Error('Robotaxi data has an unexpected format');
         }
 
         const fleet = vehicles.filter(vehicle =>
-            vehicle.provider === 'tesla' &&
+            vehicle?.provider === 'tesla' &&
             !vehicle.isTestVehicle &&
             !isRetired(vehicle, dmv, now) &&
             (!vehicle.serviceArea || vehicle.serviceArea.slug !== 'bay_area')
@@ -192,9 +192,14 @@ PostIt.RobotaxiCard = (function () {
         return noteId;
     }
 
+    function onBoardUpdate(notes) {
+        if (!Object.values(notes).some(note => note.type === 'robotaxi_card')) { stop(); return; }
+        init();
+    }
+
     function init() {
         if (timer) return;
-        refresh();
+        if (!lastResult || Date.now() - lastResult.checkedAt >= REFRESH_MS) refresh();
         timer = setInterval(refresh, REFRESH_MS);
     }
 
@@ -203,5 +208,5 @@ PostIt.RobotaxiCard = (function () {
         timer = null;
     }
 
-    return { init, stop, refresh, render, createCard, calculate };
+    return { init, onBoardUpdate, stop, refresh, render, createCard, calculate };
 })();

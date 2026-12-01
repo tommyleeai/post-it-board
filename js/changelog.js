@@ -18,11 +18,12 @@ PostIt.Changelog = (function () {
             }
             // 延遲 2 秒執行，一來營造系統稍後派發的儀式感，
             // 二來確保 Firestore 第一批資料已載入完畢，能取得場上真實的最高 zIndex
-            setTimeout(spawnUpdateNote, 2000);
+            const board = PostIt.YjsSync.getNotesMap();
+            setTimeout(() => { if (board === PostIt.YjsSync.getNotesMap()) spawnUpdateNote(board); }, 2000);
         }
     }
 
-    async function spawnUpdateNote() {
+    async function spawnUpdateNote(sourceBoard) {
         try {
             // 1. 本地白板防重複檢查：如果畫面上已經有同版本的公告了，直接跳過並同步 localStorage
             if (typeof PostIt.Note !== 'undefined') {
@@ -107,6 +108,7 @@ PostIt.Changelog = (function () {
 
             // 在白板上寫下一張由 AI/System 發布的實體便利貼
             if (typeof PostIt.Note !== 'undefined') {
+                if (sourceBoard !== PostIt.YjsSync.getNotesMap()) return;
                 const board = document.getElementById('whiteboard');
                 const boardW = board ? board.clientWidth : window.innerWidth;
                 const boardH = board ? board.clientHeight : window.innerHeight;
@@ -133,6 +135,7 @@ PostIt.Changelog = (function () {
                     // 等待 Firestore snapshot 同步新建立的便利貼到 cache
                     await new Promise(r => setTimeout(r, 500));
                     try {
+                        if (sourceBoard !== PostIt.YjsSync.getNotesMap()) return;
                         const cache = PostIt.Note.getCache();
                         // 找出所有 role=ai 的舊公告（不含剛建立的這張）
                         const oldAiNotes = Object.values(cache).filter(n =>

@@ -46,7 +46,7 @@ PostIt.DealNotifier = (function () {
      * 檢查授權與開關狀態，回傳是否可以啟用雷達
      */
     function canActivateRadar() {
-        if (typeof PostIt.Settings === 'undefined') return false;
+        if (!PostIt.Auth?.getUid() || !PostIt.Settings) return false;
         // 雙重檢查：管理員授權 + 使用者開關
         return PostIt.Settings.isDealRadarAuthorized() && PostIt.Settings.getDealRadarEnabled();
     }
@@ -114,6 +114,8 @@ PostIt.DealNotifier = (function () {
      * 去你的後端拉取最新 Super Deal
      */
     async function checkDeals() {
+        const board = PostIt.YjsSync.getNotesMap();
+        if (!board || !canActivateRadar()) return;
         try {
             const apiUrl = buildApiUrl();
             if (!apiUrl) return;
@@ -122,7 +124,7 @@ PostIt.DealNotifier = (function () {
             if (!response.ok) return;
             const data = await response.json();
             
-            if (!data.success || !data.deal) return;
+            if (board !== PostIt.YjsSync.getNotesMap() || !canActivateRadar() || !data.success || !data.deal) return;
             const deal = data.deal;
 
             if (!deal || !deal.id) return;
@@ -302,6 +304,8 @@ PostIt.DealNotifier = (function () {
      * 手動強制呼叫好物雷達，獲取過去 1 小時最高分
      */
     async function triggerRadarManual() {
+        const board = PostIt.YjsSync.getNotesMap();
+        if (!board) return;
         // 前置授權檢查
         if (!canActivateRadar()) {
             if (window.PostIt && window.PostIt.Board) {
@@ -330,6 +334,7 @@ PostIt.DealNotifier = (function () {
             
             if (tempBtn) tempBtn.innerHTML = '🚨 好物雷達';
 
+            if (board !== PostIt.YjsSync.getNotesMap() || !canActivateRadar()) return;
             if (!data.success || !data.deal) {
                 if (window.PostIt && window.PostIt.Board) {
                     window.PostIt.Board.showToast(manualOffsetCount > 0 ? '過去 1 小時內沒有更多好物了！' : '過去 1 小時內沒有夠強的好物！', 'error');
@@ -349,46 +354,8 @@ PostIt.DealNotifier = (function () {
             if (tempBtn) tempBtn.innerHTML = '🚨 好物雷達';
 
             if (window.PostIt && window.PostIt.Board) {
-                window.PostIt.Board.showToast('伺服器連線失敗，自動載入測試資料供排版檢查', 'error');
+                window.PostIt.Board.showToast('好物雷達連線失敗，請稍後重試', 'error');
             }
-            // 若伺服器沒開，為了展示 UI 或測試樣式，塞入假資料
-            const mockDeals = [
-                {
-                    id: "test_" + Date.now() + "_1",
-                    title: "[Mock] 🏆 第一高分好物 | Orgain Organic Vegan Protein",
-                    image: "https://picsum.photos/seed/deal1/400/400",
-                    price: "$13.00",
-                    originalPrice: "$30.00",
-                    promoCode: "BESTSCORE",
-                    url: "https://amazon.com",
-                    score: 180
-                },
-                {
-                    id: "test_" + Date.now() + "_2",
-                    title: "[Mock] 🥈 第二高分好物 | AirPods Pro 2nd Gen",
-                    image: "https://picsum.photos/seed/deal2/400/400",
-                    price: "$189.00",
-                    originalPrice: "$249.00",
-                    promoCode: "nocode",
-                    url: "https://amazon.com",
-                    score: 156
-                },
-                {
-                    id: "test_" + Date.now() + "_3",
-                    title: "[Mock] 🥉 第三高分好物 | Ninja Air Fryer",
-                    image: "https://picsum.photos/seed/deal3/400/400",
-                    price: "$89.99",
-                    originalPrice: "$129.99",
-                    promoCode: "NINJA20",
-                    url: "https://amazon.com",
-                    score: 142
-                }
-            ];
-
-            // 根據畫面的卡片數量給予對應的降冪測試資料
-            const existingCount = document.querySelectorAll('.super-deal-note').length;
-            const mockDeal = mockDeals[existingCount % mockDeals.length];
-            triggerAlert(mockDeal);
         }
     }
 
